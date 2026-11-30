@@ -1,6 +1,7 @@
 import os
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
@@ -100,7 +101,7 @@ def plot_time_trend(run_id: int, output_filename: str) -> str:
             x=df_filtered["Time (sec)"],
             y=df_filtered["Cl"],
             mode="lines",
-            line=dict(color="royalblue", width=2),
+            line={"color": "royalblue", "width": 2},
             name="Cl",
             hovertemplate=f"<b>Run {run_id}</b><br>Time: %{{x:.2f}} s<br>Cl: %{{y:.4f}}<extra></extra>",
         ),
@@ -114,7 +115,7 @@ def plot_time_trend(run_id: int, output_filename: str) -> str:
             x=df_filtered["Time (sec)"],
             y=df_filtered["Cdp"],
             mode="lines",
-            line=dict(color="darkorange", width=2),
+            line={"color": "darkorange", "width": 2},
             name="Cdp",
             hovertemplate=f"<b>Run {run_id}</b><br>Time: %{{x:.2f}} s<br>Cdp: %{{y:.4f}}<extra></extra>",
         ),
@@ -128,7 +129,7 @@ def plot_time_trend(run_id: int, output_filename: str) -> str:
             x=df_filtered["Time (sec)"],
             y=df_filtered["Cm"],
             mode="lines",
-            line=dict(color="forestgreen", width=2),
+            line={"color": "forestgreen", "width": 2},
             name="Cm",
             hovertemplate=f"<b>Run {run_id}</b><br>Time: %{{x:.2f}} s<br>Cm: %{{y:.4f}}<extra></extra>",
         ),
@@ -137,16 +138,16 @@ def plot_time_trend(run_id: int, output_filename: str) -> str:
     )
 
     fig.update_layout(
-        title=dict(
-            text=f"<b>Aerodynamic Coefficients Time Trend: Run {run_id}</b>",
-            x=0.5,
-            xanchor="center",
-            font=dict(size=15),
-        ),
+        title={
+            "text": f"<b>Aerodynamic Coefficients Time Trend: Run {run_id}</b>",
+            "x": 0.5,
+            "xanchor": "center",
+            "font": {"size": 15},
+        },
         template="plotly_white",
         showlegend=False,
         hovermode="x unified",
-        margin=dict(l=60, r=40, t=80, b=60),
+        margin={"l": 60, "r": 40, "t": 80, "b": 60},
     )
 
     fig.update_yaxes(title_text="Cl", row=1, col=1, showgrid=True, gridcolor="rgba(200,200,200,0.3)")
@@ -228,7 +229,6 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
             re_val = float(rey) * 1e6
             re_str = f"{re_val:.1e}".replace("+0", "").replace("+", "")
 
-        label = f"Run {run_id} (M={mach_str}, Re={re_str})"
 
         # Sort chronologically by Time (sec)
         run_df = run_df.sort_values(by="Time (sec)")
@@ -293,8 +293,8 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
                     mode="lines+markers",
                     name=label_up,
                     legendgroup=f"run_{run_id}_up",
-                    line=dict(color=color, width=2),
-                    marker=dict(size=5, color=color),
+                    line={"color": color, "width": 2},
+                    marker={"size": 5, "color": color},
                     hovertemplate=hover_up,
                 ),
                 row=1,
@@ -307,8 +307,8 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
                     mode="lines+markers",
                     name=label_down,
                     legendgroup=f"run_{run_id}_down",
-                    line=dict(color=color, width=2, dash="dash"),
-                    marker=dict(size=5, color=color),
+                    line={"color": color, "width": 2, "dash": "dash"},
+                    marker={"size": 5, "color": color},
                     hovertemplate=hover_down,
                 ),
                 row=1,
@@ -324,8 +324,8 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
                     name=label_up,
                     legendgroup=f"run_{run_id}_up",
                     showlegend=False,
-                    line=dict(color=color, width=2),
-                    marker=dict(size=5, color=color),
+                    line={"color": color, "width": 2},
+                    marker={"size": 5, "color": color},
                     hovertemplate=hover_up,
                 ),
                 row=2,
@@ -339,8 +339,8 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
                     name=label_down,
                     legendgroup=f"run_{run_id}_down",
                     showlegend=False,
-                    line=dict(color=color, width=2, dash="dash"),
-                    marker=dict(size=5, color=color),
+                    line={"color": color, "width": 2, "dash": "dash"},
+                    marker={"size": 5, "color": color},
                     hovertemplate=hover_down,
                 ),
                 row=2,
@@ -356,8 +356,8 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
                     name=label_up,
                     legendgroup=f"run_{run_id}_up",
                     showlegend=False,
-                    line=dict(color=color, width=2),
-                    marker=dict(size=5, color=color),
+                    line={"color": color, "width": 2},
+                    marker={"size": 5, "color": color},
                     hovertemplate=hover_up,
                 ),
                 row=3,
@@ -371,8 +371,8 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
                     name=label_down,
                     legendgroup=f"run_{run_id}_down",
                     showlegend=False,
-                    line=dict(color=color, width=2, dash="dash"),
-                    marker=dict(size=5, color=color),
+                    line={"color": color, "width": 2, "dash": "dash"},
+                    marker={"size": 5, "color": color},
                     hovertemplate=hover_down,
                 ),
                 row=3,
@@ -432,19 +432,19 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
         main_title = f"<b>Dynamic Lift Hysteresis Comparison (Runs {', '.join(map(str, run_ids))})</b>"
 
     fig.update_layout(
-        title=dict(text=main_title, x=0.5, xanchor="center", font=dict(size=15)),
+        title={"text": main_title, "x": 0.5, "xanchor": "center", "font": {"size": 15}},
         template="plotly_white",
-        legend=dict(
-            x=1.02,
-            y=1,
-            xanchor="left",
-            yanchor="top",
-            bgcolor="rgba(255, 255, 255, 0.8)",
-            bordercolor="rgba(0, 0, 0, 0.2)",
-            borderwidth=1,
-        ),
+        legend={
+            "x": 1.02,
+            "y": 1,
+            "xanchor": "left",
+            "yanchor": "top",
+            "bgcolor": "rgba(255, 255, 255, 0.8)",
+            "bordercolor": "rgba(0, 0, 0, 0.2)",
+            "borderwidth": 1,
+        },
         hovermode="closest",
-        margin=dict(l=60, r=40, t=80, b=60),
+        margin={"l": 60, "r": 40, "t": 80, "b": 60},
     )
 
     fig.write_json("plot.json")

@@ -207,3 +207,7 @@ tools/a2a-inspector/
 plot.png
 plot.json
 runs/
+
+.claude/
+.agents/
+evals/results/

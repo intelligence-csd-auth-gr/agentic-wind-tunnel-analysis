@@ -1,27 +1,26 @@
 import os
-import pandas as pd
-from typing import List, Optional, Literal, Any
-from pydantic import BaseModel, Field
+from typing import Any
 
-from google.adk.agents import Agent
-from google.adk.apps import App
-from google.adk.models import Gemini
+import pandas as pd
 from google.adk.agents.context import Context
-from google.adk.workflow import Workflow, node, Edge, START
+from google.adk.apps import App
 from google.adk.events import Event
+from google.adk.workflow import START, Edge, Workflow, node
 from google.genai import types
+from pydantic import BaseModel
+
+from app.app_utils.advanced_aero_tools import (
+    compare_integrated_vs_reported,
+    plot_aerodynamic_efficiency,
+    plot_center_of_pressure,
+    plot_pressure_distribution,
+    plot_pressure_time_window,
+)
 
 # Import aerodynamic tools
 from app.app_utils.data_tools import extract_run_data, get_run_metadata
-from app.app_utils.plot_tools import plot_time_trend, plot_runs_comparison
-from app.app_utils.advanced_aero_tools import (
-    plot_pressure_distribution,
-    compare_integrated_vs_reported,
-    detect_flow_separation,
-    plot_center_of_pressure,
-    plot_aerodynamic_efficiency,
-    plot_pressure_time_window,
-)
+from app.app_utils.plot_tools import plot_runs_comparison, plot_time_trend
+from app.app_utils.router_llm import classify_intent
 
 
 def resolve_data_file(filename: str) -> str:
@@ -45,39 +44,15 @@ def resolve_data_file(filename: str) -> str:
 
 # Define Workflow state schema
 class AeroState(BaseModel):
-    run_id: Optional[int] = None
-    run_ids: Optional[List[int]] = None
-    target_alpha: Optional[float] = None
-    target_alphas: Optional[List[float]] = None
-    time_start: Optional[float] = None
-    time_end: Optional[float] = None
-    output_filename: Optional[str] = None
-    result: Optional[str] = None
-    data_files: Optional[List[str]] = None
-
-
-# Define routing decision schema
-class AeroRoutingDecision(BaseModel):
-    tool_name: Literal[
-        "extract_run_data",
-        "get_run_metadata",
-        "plot_time_trend",
-        "plot_runs_comparison",
-        "plot_pressure_distribution",
-        "compare_integrated_vs_reported",
-        "plot_center_of_pressure",
-        "plot_aerodynamic_efficiency",
-        "plot_pressure_time_window",
-        "unknown"
-    ] = Field(description="The name of the aerodynamic tool to run based on the user request.")
-    run_id: Optional[int] = Field(default=None, description="The RunNo (single integer) extracted from the request if the tool expects a single run_id.")
-    run_ids: Optional[List[int]] = Field(default=None, description="The list of RunNo integers extracted from the request if the tool expects multiple runs.")
-    target_alpha: Optional[float] = Field(default=None, description="The target angle of attack (AOA or Alpha) in degrees, if applicable.")
-    target_alphas: Optional[List[float]] = Field(default=None, description="The list of target angles of attack (AOA or Alpha) in degrees, if applicable.")
-    time_start: Optional[float] = Field(default=None, description="The start time in seconds for time window analysis, if applicable.")
-    time_end: Optional[float] = Field(default=None, description="The end time in seconds for time window analysis, if applicable.")
-    output_filename: Optional[str] = Field(default=None, description="The output file path to save the generated plot to, if applicable.")
-    data_files: Optional[List[str]] = Field(default=None, description="The list of dataset filenames extracted from the request.")
+    run_id: int | None = None
+    run_ids: list[int] | None = None
+    target_alpha: float | None = None
+    target_alphas: list[float] | None = None
+    time_start: float | None = None
+    time_end: float | None = None
+    output_filename: str | None = None
+    result: str | None = None
+    data_files: list[str] | None = None
 
 
 def extract_text(node_input: Any) -> str:
@@ -118,37 +93,7 @@ async def router_node(ctx: Context, node_input: Any = None):
         return
 
     try:
-        from google.genai import Client
-        api_key = os.environ.get("GEMINI_API_KEY") or "MOCK_API_KEY"
-        client = Client(api_key=api_key)
-        response = client.models.generate_content(
-            model="gemini-flash-latest",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=AeroRoutingDecision,
-                temperature=0.0,
-                system_instruction=(
-                    "You are the intent classifier and entity extractor for the Ohio Aerodynamic Agent.\n"
-                    "Analyze the user's prompt and select the most appropriate tool to call.\n"
-                    "If the user wants to:\n"
-                    "- Extract, get, show, summary, statistics, or view data for a run: select 'extract_run_data'.\n"
-                    "- Get header information, test conditions, or metadata about a specific run: select 'get_run_metadata'.\n"
-                    "- Plot, show, visualize Cl/Cdp/Cm over time or time trend for a run: select 'plot_time_trend'.\n"
-                    "- Compare multiple runs (AOA vs Cl/Cdp/Cm): select 'plot_runs_comparison'.\n"
-                    "- Plot pressure distribution (Cp vs x/c) for one or more runs at a target alpha/AOA: select 'plot_pressure_distribution'.\n"
-                    "- Compare integrated vs reported values: select 'compare_integrated_vs_reported'.\n"
-                    "- Calculate, plot, or visualize the center of pressure: select 'plot_center_of_pressure'.\n"
-                    "- Calculate, plot, or visualize aerodynamic efficiency: select 'plot_aerodynamic_efficiency'.\n"
-                    "- Plot, visualize, or show pressure distribution / Cp evolution over a specific time window for run(s): select 'plot_pressure_time_window'.\n"
-                    "- If the user prompt does not match any of these tools: select 'unknown'.\n"
-                    "Ensure you extract all required fields: run_id (single integer), run_ids (list of integers), target_alpha (float), target_alphas (list of floats), time_start (float), time_end (float), output_filename (string) if specified, and data_files (list of strings representing dataset filenames)."
-                )
-            )
-        )
-        import json
-        decision_data = json.loads(response.text)
-        decision = AeroRoutingDecision(**decision_data)
+        decision = classify_intent(prompt).decision
     except Exception as e:
         res = f"Error during intent classification: {e}"
         ctx.output = res
@@ -285,11 +230,11 @@ async def run_compare_integrated_vs_reported(ctx: Context, node_input: Any = Non
 async def run_plot_center_of_pressure(ctx: Context, node_input: Any = None):
     data_files = ctx.state.get("data_files")
     run_id = ctx.state.get("run_id")
-    
+
     filename = "merged_data_L303.csv"
     if data_files and len(data_files) > 0:
         filename = data_files[0]
-        
+
     csv_path = resolve_data_file(filename)
     if not os.path.exists(csv_path):
         res = f"Error: Data file not found at {csv_path}."
@@ -304,12 +249,12 @@ async def run_plot_center_of_pressure(ctx: Context, node_input: Any = None):
                     ctx.output = res
                     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
                     return
-            
+
             plot_center_of_pressure(df)
             res = "Plot saved as plot.png"
         except Exception as e:
             res = f"Error executing plot_center_of_pressure: {e}"
-            
+
     ctx.output = res
     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
 
@@ -318,11 +263,11 @@ async def run_plot_center_of_pressure(ctx: Context, node_input: Any = None):
 async def run_plot_aerodynamic_efficiency(ctx: Context, node_input: Any = None):
     data_files = ctx.state.get("data_files")
     run_id = ctx.state.get("run_id")
-    
+
     filename = "merged_data_L303.csv"
     if data_files and len(data_files) > 0:
         filename = data_files[0]
-        
+
     csv_path = resolve_data_file(filename)
     if not os.path.exists(csv_path):
         res = f"Error: Data file not found at {csv_path}."
@@ -337,12 +282,12 @@ async def run_plot_aerodynamic_efficiency(ctx: Context, node_input: Any = None):
                     ctx.output = res
                     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
                     return
-            
+
             plot_aerodynamic_efficiency(df)
             res = "Plot saved as plot.png"
         except Exception as e:
             res = f"Error executing plot_aerodynamic_efficiency: {e}"
-            
+
     ctx.output = res
     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
 
@@ -391,8 +336,9 @@ app = App(
 )
 
 if __name__ == "__main__":
-    import sys
     import argparse
+    import sys
+
     from google.adk.agents.run_config import RunConfig, StreamingMode
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
@@ -407,7 +353,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     print(f"Starting agent with query: {args.query}")
-    
+
     try:
         session_service = InMemorySessionService()
         session = session_service.create_session_sync(user_id="user", app_name="aero-assistant")

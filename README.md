@@ -23,7 +23,7 @@ You can try the AWTA agent directly in your browser without any installation:
 ### Prerequisites
 
 - [Docker](https://www.docker.com/) (Recommended) **OR** [Python 3.13+](https://www.python.org/) with [`uv`](https://docs.astral.sh/uv/)
-- A **Gemini API Key** from [Google AI Studio](https://aistudio.google.com/) (entered directly inside the Streamlit Web UI)
+- A **Gemini API Key** from [Google AI Studio](https://aistudio.google.com/) (entered directly inside the Streamlit Web UI), **or** a local model server (see [Option 3](#option-3-using-a-local-model))
 
 
 ---
@@ -89,6 +89,64 @@ uv run streamlit run app/streamlit_ui.py
 ```bash
 uv tool install google-agents-cli
 agents-cli playground
+```
+
+---
+
+### Option 3: Using a Local Model
+
+The router can run on any server that exposes an OpenAI-compatible API: [Ollama](https://ollama.com/), LM Studio and llama.cpp on a laptop, or [vLLM](https://docs.vllm.ai/) on a GPU cluster. Requests use constrained JSON decoding against the routing schema.
+
+#### 1. Start a model server
+```bash
+# Check the Ollama library for the exact model tags
+ollama pull qwen3.5:4b
+ollama serve
+```
+
+#### 2. Point the agent at it
+In the Streamlit sidebar, choose **Backend → Local / OpenAI-compatible** and set the model and server URL. Pick the **Server type** (Ollama, or vLLM / llama.cpp) so the **Thinking mode** toggle sends the option that server understands. From the command line, use environment variables instead:
+
+```bash
+export LLM_BACKEND=openai_compat
+export LLM_MODEL=qwen3.5:4b
+export LLM_BASE_URL=http://localhost:11434/v1   # vLLM: http://<host>:8000/v1
+uv run python app/agent.py --query "Plot Cp vs x/c for run 12 at 8 degrees"
+```
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LLM_BACKEND` | `gemini` | `gemini` or `openai_compat` |
+| `LLM_MODEL` | `gemini-flash-latest` / `qwen3.5:4b` | Model name as known to the server |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible endpoint |
+| `LLM_API_KEY` | `not-needed` | Only needed if the server requires one |
+| `LLM_TIMEOUT` | `120` | Request timeout in seconds |
+| `LLM_EXTRA_BODY` | — | JSON merged into the request. To turn off thinking for Qwen3.5: `{"reasoning_effort": "none"}` on Ollama, `{"chat_template_kwargs": {"enable_thinking": false}}` on vLLM |
+
+When the app runs in Docker and the model server runs on the host, use `-e LLM_BASE_URL=http://host.docker.internal:11434/v1`.
+
+#### 3. Compare models on the router evaluation
+[`evals/router_cases.json`](evals/router_cases.json) holds test prompts with the tool and inputs each one should produce, covering every tool. The evaluation sends them to the model set by the `LLM_*` variables, wrapped exactly as the Streamlit UI wraps them. A case's routing counts as correct only if the right tool gets the right inputs.
+
+With `--end-to-end`, every case also runs through the whole agent, using the same command as the UI, and the final answer is checked:
+- **Tool cases** must give the same answer as calling the right tool directly: the same numbers for text answers, the same plotted data in `plot.json` for plots.
+- **Cases with a `reference`** must mention each reference value within its tolerance. These are questions no tool answers yet, so they fail until the agent can really answer them.
+- **Cases with `"graded": false`** (plots or files without a reference yet) only have their routing scored.
+
+```bash
+# One run per model or setting; each is saved to evals/results/ with its full config
+LLM_BACKEND=openai_compat LLM_MODEL=qwen3.5:4b LLM_EXTRA_BODY='{"reasoning_effort": "none"}' \
+  uv run python -m evals.router_eval --end-to-end
+LLM_BACKEND=gemini GEMINI_API_KEY=... uv run python -m evals.router_eval --end-to-end
+
+# Side-by-side table of all saved runs
+uv run python -m evals.router_eval --compare
+```
+
+The `reference` values are computed from the measured data with plain pandas in [`evals/references.py`](evals/references.py), one function per case, each documenting the definition it uses. After changing the dataset or a reference case, check the stored values against the data; any that no longer match are listed with their newly computed value:
+
+```bash
+uv run python -m evals.references
 ```
 
 ---

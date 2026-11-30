@@ -1,9 +1,10 @@
 import os
-import pandas as pd
+
 import numpy as np
+import pandas as pd
+import plotly.colors as pcolors
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-import plotly.colors as pcolors
 
 # Identify the file paths relative to this file's directory
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -118,8 +119,8 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
                     y=cp,
                     mode="lines+markers",
                     name=label,
-                    line=dict(color=color, width=2),
-                    marker=dict(size=6, color=color),
+                    line={"color": color, "width": 2},
+                    marker={"size": 6, "color": color},
                     hovertemplate=hovertemplate,
                 )
             )
@@ -147,7 +148,7 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
                     showarrow=False,
                     xanchor="left",
                     xshift=5,
-                    font=dict(color=color, size=10),
+                    font={"color": color, "size": 10},
                 )
                 sep_count += 1
 
@@ -164,39 +165,39 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
         title_text = f"<b>Pressure Distribution Comparison (Target AOAs: {aoa_summary})</b>"
 
     fig.update_layout(
-        title=dict(
-            text=title_text,
-            x=0.5,
-            xanchor="center",
-            font=dict(size=15),
-        ),
-        xaxis=dict(
-            title="x/c (Chordwise Position)",
-            showgrid=True,
-            gridcolor="rgba(200, 200, 200, 0.3)",
-            zeroline=True,
-            zerolinecolor="rgba(150, 150, 150, 0.5)",
-        ),
-        yaxis=dict(
-            title="Cp (Pressure Coefficient)",
-            autorange="reversed",  # Invert Y-axis: negative Cp (suction) upwards
-            showgrid=True,
-            gridcolor="rgba(200, 200, 200, 0.3)",
-            zeroline=True,
-            zerolinecolor="rgba(150, 150, 150, 0.5)",
-        ),
+        title={
+            "text": title_text,
+            "x": 0.5,
+            "xanchor": "center",
+            "font": {"size": 15},
+        },
+        xaxis={
+            "title": "x/c (Chordwise Position)",
+            "showgrid": True,
+            "gridcolor": "rgba(200, 200, 200, 0.3)",
+            "zeroline": True,
+            "zerolinecolor": "rgba(150, 150, 150, 0.5)",
+        },
+        yaxis={
+            "title": "Cp (Pressure Coefficient)",
+            "autorange": "reversed",  # Invert Y-axis: negative Cp (suction) upwards
+            "showgrid": True,
+            "gridcolor": "rgba(200, 200, 200, 0.3)",
+            "zeroline": True,
+            "zerolinecolor": "rgba(150, 150, 150, 0.5)",
+        },
         template="plotly_white",
-        legend=dict(
-            x=1.02,
-            y=1,
-            xanchor="left",
-            yanchor="top",
-            bgcolor="rgba(255, 255, 255, 0.8)",
-            bordercolor="rgba(0, 0, 0, 0.2)",
-            borderwidth=1,
-        ),
+        legend={
+            "x": 1.02,
+            "y": 1,
+            "xanchor": "left",
+            "yanchor": "top",
+            "bgcolor": "rgba(255, 255, 255, 0.8)",
+            "bordercolor": "rgba(0, 0, 0, 0.2)",
+            "borderwidth": 1,
+        },
         hovermode="closest",
-        margin=dict(l=60, r=40, t=60, b=60),
+        margin={"l": 60, "r": 40, "t": 60, "b": 60},
     )
 
     fig.write_json("plot.json")
@@ -284,7 +285,7 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
             x=cl_rep,
             y=cl_calc,
             mode="markers",
-            marker=dict(color="royalblue", size=6, opacity=0.7),
+            marker={"color": "royalblue", "size": 6, "opacity": 0.7},
             name="Cl Data",
             hovertemplate="<b>Cl Comparison</b><br>Reported Cl: %{x:.4f}<br>Calculated Cl: %{y:.4f}<extra></extra>",
         ),
@@ -296,7 +297,7 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
             x=[min_cl, max_cl],
             y=[min_cl, max_cl],
             mode="lines",
-            line=dict(color="red", dash="dash", width=1.5),
+            line={"color": "red", "dash": "dash", "width": 1.5},
             name="y=x",
             hoverinfo="skip",
         ),
@@ -312,7 +313,7 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
             x=cdp_rep,
             y=cdp_calc,
             mode="markers",
-            marker=dict(color="darkorange", size=6, opacity=0.7),
+            marker={"color": "darkorange", "size": 6, "opacity": 0.7},
             name="Cdp Data",
             hovertemplate="<b>Cdp Comparison</b><br>Reported Cdp: %{x:.4f}<br>Calculated Cdp: %{y:.4f}<extra></extra>",
         ),
@@ -324,7 +325,7 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
             x=[min_cdp, max_cdp],
             y=[min_cdp, max_cdp],
             mode="lines",
-            line=dict(color="red", dash="dash", width=1.5),
+            line={"color": "red", "dash": "dash", "width": 1.5},
             name="y=x",
             showlegend=False,
             hoverinfo="skip",
@@ -341,7 +342,7 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
             x=cm_rep,
             y=cm_calc,
             mode="markers",
-            marker=dict(color="forestgreen", size=6, opacity=0.7),
+            marker={"color": "forestgreen", "size": 6, "opacity": 0.7},
             name="Cm Data",
             hovertemplate="<b>Cm Comparison</b><br>Reported Cm: %{x:.4f}<br>Calculated Cm: %{y:.4f}<extra></extra>",
         ),
@@ -353,7 +354,7 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
             x=[min_cm, max_cm],
             y=[min_cm, max_cm],
             mode="lines",
-            line=dict(color="red", dash="dash", width=1.5),
+            line={"color": "red", "dash": "dash", "width": 1.5},
             name="y=x",
             showlegend=False,
             hoverinfo="skip",
@@ -406,19 +407,19 @@ def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
         bordercolor="gray",
         borderwidth=1,
         borderpad=4,
-        font=dict(size=9),
+        font={"size": 9},
     )
 
     fig.update_layout(
-        title=dict(
-            text=f"<b>Run {run_id} - Integrated vs Reported Coefficients</b>",
-            x=0.5,
-            xanchor="center",
-            font=dict(size=15),
-        ),
+        title={
+            "text": f"<b>Run {run_id} - Integrated vs Reported Coefficients</b>",
+            "x": 0.5,
+            "xanchor": "center",
+            "font": {"size": 15},
+        },
         template="plotly_white",
         hovermode="closest",
-        margin=dict(l=60, r=40, t=100, b=60),
+        margin={"l": 60, "r": 40, "t": 100, "b": 60},
     )
 
     fig.write_json("plot.json")
@@ -474,8 +475,8 @@ def detect_flow_separation(xc: np.ndarray, cp_suction: np.ndarray, threshold: fl
     for i in range(n - 2):
         if xc_filtered[i] > 0.4:
             # Check if absolute value of the gradient remains below the threshold for at least 3 consecutive points
-            if (abs(dcp_dxc[i]) < threshold and 
-                abs(dcp_dxc[i+1]) < threshold and 
+            if (abs(dcp_dxc[i]) < threshold and
+                abs(dcp_dxc[i+1]) < threshold and
                 abs(dcp_dxc[i+2]) < threshold):
                 return float(xc_filtered[i])
 
@@ -487,7 +488,7 @@ def plot_center_of_pressure(df: pd.DataFrame) -> str:
 
     Formula:
         $x_{cp}/c = 1/4 - (C_{M, c/4} / C_L)$
-    
+
     This function adds a column 'Center_of_Pressure' to the DataFrame, plots Cl vs Cm,
     explicitly configures the x-axis limits/direction to ensure positive values are on
     the right-hand side and negative values are on the left-hand side, and saves the
@@ -546,8 +547,8 @@ def plot_center_of_pressure(df: pd.DataFrame) -> str:
             x=df[cm_col],
             y=df[cl_col],
             mode="lines+markers",
-            line=dict(color="#1f77b4", width=2),
-            marker=dict(size=6, color="#1f77b4"),
+            line={"color": "#1f77b4", "width": 2},
+            marker={"size": 6, "color": "#1f77b4"},
             name=f"Mean Mach: {mean_mach:.2f}, Mean Re: {mean_re:.2e}",
             customdata=df['Center_of_Pressure'],
             hovertemplate=(
@@ -562,37 +563,37 @@ def plot_center_of_pressure(df: pd.DataFrame) -> str:
     )
 
     fig.update_layout(
-        title=dict(
-            text=f"<b>Stability Plot: Lift Coefficient vs. Moment Coefficient (Run {run_number})</b>",
-            x=0.5,
-            xanchor="center",
-            font=dict(size=14),
-        ),
-        xaxis=dict(
-            title="Moment Coefficient (C<sub>M</sub>)",
-            showgrid=True,
-            gridcolor="rgba(200, 200, 200, 0.3)",
-            zeroline=True,
-            zerolinecolor="rgba(150, 150, 150, 0.5)",
-            autorange=True,  # Standard direction: positive on the right, negative on the left
-        ),
-        yaxis=dict(
-            title="Lift Coefficient (C<sub>L</sub>)",
-            showgrid=True,
-            gridcolor="rgba(200, 200, 200, 0.3)",
-            zeroline=True,
-            zerolinecolor="rgba(150, 150, 150, 0.5)",
-        ),
+        title={
+            "text": f"<b>Stability Plot: Lift Coefficient vs. Moment Coefficient (Run {run_number})</b>",
+            "x": 0.5,
+            "xanchor": "center",
+            "font": {"size": 14},
+        },
+        xaxis={
+            "title": "Moment Coefficient (C<sub>M</sub>)",
+            "showgrid": True,
+            "gridcolor": "rgba(200, 200, 200, 0.3)",
+            "zeroline": True,
+            "zerolinecolor": "rgba(150, 150, 150, 0.5)",
+            "autorange": True,  # Standard direction: positive on the right, negative on the left
+        },
+        yaxis={
+            "title": "Lift Coefficient (C<sub>L</sub>)",
+            "showgrid": True,
+            "gridcolor": "rgba(200, 200, 200, 0.3)",
+            "zeroline": True,
+            "zerolinecolor": "rgba(150, 150, 150, 0.5)",
+        },
         template="plotly_white",
-        legend=dict(
-            x=0.02,
-            y=0.98,
-            bgcolor="rgba(255, 255, 255, 0.8)",
-            bordercolor="rgba(0, 0, 0, 0.2)",
-            borderwidth=1,
-        ),
+        legend={
+            "x": 0.02,
+            "y": 0.98,
+            "bgcolor": "rgba(255, 255, 255, 0.8)",
+            "bordercolor": "rgba(0, 0, 0, 0.2)",
+            "borderwidth": 1,
+        },
         hovermode="closest",
-        margin=dict(l=60, r=40, t=60, b=60),
+        margin={"l": 60, "r": 40, "t": 60, "b": 60},
     )
 
     fig.write_json("plot.json")
@@ -659,8 +660,8 @@ def plot_aerodynamic_efficiency(df: pd.DataFrame) -> str:
             x=df[cl_col],
             y=df['Aerodynamic_Efficiency'],
             mode="lines+markers",
-            line=dict(color="#2ca02c", width=2),
-            marker=dict(size=6, color="#2ca02c"),
+            line={"color": "#2ca02c", "width": 2},
+            marker={"size": 6, "color": "#2ca02c"},
             name=f"Mean Mach: {mean_mach:.2f}, Mean Re: {mean_re:.2e}",
             hovertemplate=(
                 f"<b>Run {run_number}</b><br>"
@@ -673,36 +674,36 @@ def plot_aerodynamic_efficiency(df: pd.DataFrame) -> str:
     )
 
     fig.update_layout(
-        title=dict(
-            text=f"<b>Aerodynamic Efficiency vs. Lift Coefficient (Run {run_number})</b>",
-            x=0.5,
-            xanchor="center",
-            font=dict(size=14),
-        ),
-        xaxis=dict(
-            title="Lift Coefficient (C<sub>L</sub>)",
-            showgrid=True,
-            gridcolor="rgba(200, 200, 200, 0.3)",
-            zeroline=True,
-            zerolinecolor="rgba(150, 150, 150, 0.5)",
-        ),
-        yaxis=dict(
-            title="Aerodynamic Efficiency (C<sub>L</sub> / C<sub>D</sub>)",
-            showgrid=True,
-            gridcolor="rgba(200, 200, 200, 0.3)",
-            zeroline=True,
-            zerolinecolor="rgba(150, 150, 150, 0.5)",
-        ),
+        title={
+            "text": f"<b>Aerodynamic Efficiency vs. Lift Coefficient (Run {run_number})</b>",
+            "x": 0.5,
+            "xanchor": "center",
+            "font": {"size": 14},
+        },
+        xaxis={
+            "title": "Lift Coefficient (C<sub>L</sub>)",
+            "showgrid": True,
+            "gridcolor": "rgba(200, 200, 200, 0.3)",
+            "zeroline": True,
+            "zerolinecolor": "rgba(150, 150, 150, 0.5)",
+        },
+        yaxis={
+            "title": "Aerodynamic Efficiency (C<sub>L</sub> / C<sub>D</sub>)",
+            "showgrid": True,
+            "gridcolor": "rgba(200, 200, 200, 0.3)",
+            "zeroline": True,
+            "zerolinecolor": "rgba(150, 150, 150, 0.5)",
+        },
         template="plotly_white",
-        legend=dict(
-            x=0.02,
-            y=0.98,
-            bgcolor="rgba(255, 255, 255, 0.8)",
-            bordercolor="rgba(0, 0, 0, 0.2)",
-            borderwidth=1,
-        ),
+        legend={
+            "x": 0.02,
+            "y": 0.98,
+            "bgcolor": "rgba(255, 255, 255, 0.8)",
+            "bordercolor": "rgba(0, 0, 0, 0.2)",
+            "borderwidth": 1,
+        },
         hovermode="closest",
-        margin=dict(l=60, r=40, t=60, b=60),
+        margin={"l": 60, "r": 40, "t": 60, "b": 60},
     )
 
     fig.write_json("plot.json")
@@ -808,8 +809,8 @@ def plot_pressure_time_window(run_ids: list[int], time_start: float, time_end: f
                     y=cp_values,
                     mode="lines+markers",
                     name=f"Run {run_id} (t={t_val:.3f}s)",
-                    line=dict(color=color, width=2),
-                    marker=dict(size=4, color=color),
+                    line={"color": color, "width": 2},
+                    marker={"size": 4, "color": color},
                     hovertemplate=hovertemplate,
                 ),
                 row=i,
@@ -838,25 +839,25 @@ def plot_pressure_time_window(run_ids: list[int], time_start: float, time_end: f
     fig.update_xaxes(title_text="x/c", row=n_runs, col=1)
 
     fig.update_layout(
-        title=dict(
-            text=f"<b>Pressure Coefficient Time Evolution ({t_min_bound:.2f}s - {t_max_bound:.2f}s)</b>",
-            x=0.5,
-            xanchor="center",
-            font=dict(size=15),
-        ),
+        title={
+            "text": f"<b>Pressure Coefficient Time Evolution ({t_min_bound:.2f}s - {t_max_bound:.2f}s)</b>",
+            "x": 0.5,
+            "xanchor": "center",
+            "font": {"size": 15},
+        },
         template="plotly_white",
         height=max(450, 280 * n_runs),
-        legend=dict(
-            x=1.02,
-            y=1,
-            xanchor="left",
-            yanchor="top",
-            bgcolor="rgba(255, 255, 255, 0.8)",
-            bordercolor="rgba(0, 0, 0, 0.2)",
-            borderwidth=1,
-        ),
+        legend={
+            "x": 1.02,
+            "y": 1,
+            "xanchor": "left",
+            "yanchor": "top",
+            "bgcolor": "rgba(255, 255, 255, 0.8)",
+            "bordercolor": "rgba(0, 0, 0, 0.2)",
+            "borderwidth": 1,
+        },
         hovermode="closest",
-        margin=dict(l=60, r=40, t=60, b=60),
+        margin={"l": 60, "r": 40, "t": 60, "b": 60},
     )
 
     fig.write_json("plot.json")

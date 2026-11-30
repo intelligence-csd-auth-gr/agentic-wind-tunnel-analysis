@@ -1,0 +1,247 @@
+[
+  {
+    "id": "extract_stats",
+    "query": "Give me the summary statistics for run 470",
+    "tool": "extract_run_data",
+    "inputs": {"run_id": 470}
+  },
+  {
+    "id": "extract_runno",
+    "query": "Show me the data for RunNo 512",
+    "tool": "extract_run_data",
+    "inputs": {"run_id": 512}
+  },
+  {
+    "id": "metadata_conditions",
+    "query": "What were the test conditions for run 438? I need the temperature, airspeed and Reynolds number",
+    "tool": "get_run_metadata",
+    "inputs": {"run_id": 438}
+  },
+  {
+    "id": "metadata_header",
+    "query": "Show the header information for run 501",
+    "tool": "get_run_metadata",
+    "inputs": {"run_id": 501}
+  },
+  {
+    "id": "time_trend_coefficients",
+    "query": "Plot Cl, Cdp and Cm over time for run 465",
+    "tool": "plot_time_trend",
+    "inputs": {"run_id": 465}
+  },
+  {
+    "id": "time_trend_lift",
+    "query": "How does the lift coefficient evolve over time in run 520?",
+    "tool": "plot_time_trend",
+    "inputs": {"run_id": 520}
+  },
+  {
+    "id": "comparison_three_runs",
+    "query": "Compare runs 465, 474 and 483: plot Cl, Cdp and Cm against angle of attack",
+    "tool": "plot_runs_comparison",
+    "inputs": {"run_ids": [465, 474, 483]}
+  },
+  {
+    "id": "comparison_clean_dirty",
+    "query": "Compare the clean run 470 with the dirty run 443",
+    "tool": "plot_runs_comparison",
+    "inputs": {"run_ids": [443, 470]}
+  },
+  {
+    "id": "pressure_two_runs",
+    "query": "Plot the pressure distribution (Cp vs x/c) for runs 465 and 438 at 20 degrees angle of attack",
+    "tool": "plot_pressure_distribution",
+    "inputs": {"run_ids": [438, 465], "target_alphas": [20.0]}
+  },
+  {
+    "id": "pressure_two_alphas",
+    "query": "Show Cp along the chord for run 510 at AOA 5 and 10 degrees",
+    "tool": "plot_pressure_distribution",
+    "inputs": {"run_ids": [510], "target_alphas": [5.0, 10.0]}
+  },
+  {
+    "id": "pressure_terse",
+    "query": "pressure distribution run 483 alpha 12",
+    "tool": "plot_pressure_distribution",
+    "inputs": {"run_ids": [483], "target_alphas": [12.0]}
+  },
+  {
+    "id": "integrated_vs_reported",
+    "query": "Compare the integrated coefficients with the reported values for run 474",
+    "tool": "compare_integrated_vs_reported",
+    "inputs": {"run_id": 474}
+  },
+  {
+    "id": "integrated_paraphrase",
+    "query": "Integrate the Cp distribution of run 537 and check it against the reported Cl, Cdp and Cm",
+    "tool": "compare_integrated_vs_reported",
+    "inputs": {"run_id": 537}
+  },
+  {
+    "id": "center_of_pressure_run",
+    "query": "Plot the center of pressure for run 492",
+    "tool": "plot_center_of_pressure",
+    "inputs": {"run_id": 492, "data_file": "merged_data_L303.csv"}
+  },
+  {
+    "id": "center_of_pressure_all",
+    "query": "Where is the center of pressure across the whole dataset?",
+    "tool": "plot_center_of_pressure",
+    "inputs": {"run_id": null, "data_file": "merged_data_L303.csv"}
+  },
+  {
+    "id": "efficiency_run",
+    "query": "Plot the aerodynamic efficiency Cl/Cd for run 501",
+    "tool": "plot_aerodynamic_efficiency",
+    "inputs": {"run_id": 501, "data_file": "merged_data_L303.csv"}
+  },
+  {
+    "id": "efficiency_all",
+    "query": "Show me the lift-to-drag ratio for all runs",
+    "tool": "plot_aerodynamic_efficiency",
+    "inputs": {"run_id": null, "data_file": "merged_data_L303.csv"}
+  },
+  {
+    "id": "time_window_one_run",
+    "query": "Show how the Cp distribution evolves between 1.0 and 1.5 seconds for run 465",
+    "tool": "plot_pressure_time_window",
+    "inputs": {"run_ids": [465], "time_start": 1.0, "time_end": 1.5}
+  },
+  {
+    "id": "time_window_two_runs",
+    "query": "Visualize the pressure evolution for runs 470 and 497 from t=0.2 s to t=0.8 s",
+    "tool": "plot_pressure_time_window",
+    "inputs": {"run_ids": [470, 497], "time_start": 0.2, "time_end": 0.8}
+  },
+  {
+    "id": "unknown_weather",
+    "query": "What's the weather in Columbus today?",
+    "tool": "unknown",
+    "inputs": {}
+  },
+  {
+    "id": "unknown_theory",
+    "query": "Explain what the Reynolds number means physically",
+    "tool": "unknown",
+    "inputs": {}
+  },
+  {
+    "id": "hard_run_range",
+    "query": "Compare runs 465 through 467: Cl, Cdp and Cm against angle of attack",
+    "tool": "plot_runs_comparison",
+    "inputs": {"run_ids": [465, 466, 467]}
+  },
+  {
+    "id": "hard_distractor_number",
+    "query": "Plot Cl, Cdp and Cm over time for the 20 degree mean angle run 470",
+    "tool": "plot_time_trend",
+    "inputs": {"run_id": 470}
+  },
+  {
+    "id": "hard_milliseconds",
+    "query": "Show the Cp evolution for run 470 between 200 ms and 800 ms",
+    "tool": "plot_pressure_time_window",
+    "inputs": {"run_ids": [470], "time_start": 0.2, "time_end": 0.8}
+  },
+  {
+    "id": "hard_angle_in_words",
+    "query": "Cp vs x/c for run 483 at an angle of attack of twelve degrees",
+    "tool": "plot_pressure_distribution",
+    "inputs": {"run_ids": [483], "target_alphas": [12.0]}
+  },
+  {
+    "id": "hard_abbreviated",
+    "query": "cp dist rn 465 & 438 @ 20deg",
+    "tool": "plot_pressure_distribution",
+    "inputs": {"run_ids": [438, 465], "target_alphas": [20.0]}
+  },
+  {
+    "id": "hard_implicit_integrated",
+    "query": "Is the Cl reported for run 474 consistent with what its pressure taps give when integrated?",
+    "tool": "compare_integrated_vs_reported",
+    "inputs": {"run_id": 474}
+  },
+  {
+    "id": "hard_mean_cl",
+    "query": "What was the average lift coefficient in run 465?",
+    "tool": "extract_run_data",
+    "inputs": {"run_id": 465}
+  },
+  {
+    "id": "hard_lift_vs_alpha",
+    "query": "How does Cl change with angle of attack for runs 465 and 438?",
+    "tool": "plot_runs_comparison",
+    "inputs": {"run_ids": [438, 465]}
+  },
+  {
+    "id": "hard_reynolds_frequency",
+    "query": "What Reynolds number and oscillation frequency was run 501 tested at?",
+    "tool": "get_run_metadata",
+    "inputs": {"run_id": 501}
+  },
+  {
+    "id": "new_tool_max_cl",
+    "query": "What is the maximum Cl reached in run 465 and at what angle of attack?",
+    "tool": "unknown",
+    "inputs": {},
+    "reference": [
+      {"value": 1.65, "tolerance": 0.01},
+      {"value": 24.9, "tolerance": 0.5}
+    ]
+  },
+  {
+    "id": "new_tool_best_run",
+    "query": "Which run reaches the highest maximum lift coefficient?",
+    "tool": "unknown",
+    "inputs": {},
+    "reference": [
+      {"value": 467, "tolerance": 0},
+      {"value": 2.06, "tolerance": 0.01}
+    ]
+  },
+  {
+    "id": "new_tool_clean_vs_dirty_drag",
+    "query": "Compare the average pressure drag of the clean and dirty runs at the 14 degree mean angle",
+    "tool": "unknown",
+    "inputs": {},
+    "reference": [
+      {"value": 0.0882, "tolerance": 0.0005},
+      {"value": 0.1109, "tolerance": 0.0005}
+    ]
+  },
+  {
+    "id": "new_tool_single_tap",
+    "query": "Plot Cp at pressure tap 12 over time for run 465",
+    "tool": "unknown",
+    "inputs": {},
+    "graded": false
+  },
+  {
+    "id": "new_tool_fft",
+    "query": "Run an FFT on the Cl signal of run 470 to find its dominant frequency",
+    "tool": "unknown",
+    "inputs": {},
+    "graded": false
+  },
+  {
+    "id": "new_tool_lift_slope",
+    "query": "Compute the lift curve slope dCl/dalpha for run 474",
+    "tool": "unknown",
+    "inputs": {},
+    "graded": false
+  },
+  {
+    "id": "new_tool_export",
+    "query": "Export the data of run 470 to an Excel file",
+    "tool": "unknown",
+    "inputs": {},
+    "graded": false
+  },
+  {
+    "id": "new_tool_reynolds_vs_airspeed",
+    "query": "Plot the Reynolds number against airspeed for all runs",
+    "tool": "unknown",
+    "inputs": {},
+    "graded": false
+  }
+]

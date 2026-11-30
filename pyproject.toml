@@ -15,6 +15,7 @@ dependencies = [
     "matplotlib",
     "streamlit>=1.60.0",
     "plotly>=5.0.0",
+    "openai==2.44.0",
 ]
 requires-python = ">=3.11,<3.14"
 
@@ -37,6 +38,9 @@ lint = [
     "codespell>=2.2.0,<3.0.0",
 ]
 
+[tool.uv]
+python-preference = "only-managed"
+
 [tool.ruff]
 line-length = 88
 target-version = "py311"
@@ -55,7 +59,7 @@ select = [
 ignore = ["E501", "C901", "B006"] # ignore line too long, too complex
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "frontend"]
+known-first-party = ["app", "evals", "frontend"]
 
 [tool.ty]
 # ty is Astral's Rust-based type checker (same team as ruff/uv)
