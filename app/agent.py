@@ -54,6 +54,7 @@ class AeroState(BaseModel):
     target_alphas: Optional[List[float]] = None
     time_start: Optional[float] = None
     time_end: Optional[float] = None
+    phase: Optional[str] = None
     output_filename: Optional[str] = None
     result: Optional[str] = None
     data_files: Optional[List[str]] = None
@@ -79,6 +80,7 @@ class AeroRoutingDecision(BaseModel):
     target_alphas: Optional[List[float]] = Field(default=None, description="The list of target angles of attack (AOA or Alpha) in degrees, if applicable.")
     time_start: Optional[float] = Field(default=None, description="The start time in seconds for time window analysis, if applicable.")
     time_end: Optional[float] = Field(default=None, description="The end time in seconds for time window analysis, if applicable.")
+    phase: Optional[Literal["ascending", "descending", "both"]] = Field(default=None, description="The phase of the pitching cycle requested by the user (ascending, descending or both). None if the user did not specify it.")
     output_filename: Optional[str] = Field(default=None, description="The output file path to save the generated plot to, if applicable.")
     data_files: Optional[List[str]] = Field(default=None, description="The list of dataset filenames extracted from the request.")
 
@@ -145,7 +147,17 @@ async def router_node(ctx: Context, node_input: Any = None):
         
         candidates = list(set(re.findall(r"[-+]?\d*\.\d+|\d+", prompt)))
         
-        questions = {"tool": tool_choice}
+        phase_choice = Choice(
+            instructions="Does the user ask for a specific phase of the pitching cycle (ascending/up-sweep/pitch-up or descending/down-sweep/pitch-down)?",
+            criteria={
+                "ascending": "The user asks for the ascending phase (ascending, up-sweep, upstroke, pitch-up, increasing angle of attack).",
+                "descending": "The user asks for the descending phase (descending, down-sweep, downstroke, pitch-down, decreasing angle of attack).",
+                "both": "The user asks for both the ascending and the descending phase.",
+                "not_specified": "The user does not mention any phase.",
+            }
+        )
+
+        questions = {"tool": tool_choice, "phase": phase_choice}
         
         # Create Yes/No Choice for each number
         for num in candidates:
@@ -169,7 +181,10 @@ async def router_node(ctx: Context, node_input: Any = None):
         response = client.system_one(state=prompt, questions=questions)
 
         ans_tool = response.answers["tool"].choice
-        
+        ans_phase = response.answers["phase"].choice
+        if ans_phase not in ("ascending", "descending", "both"):
+            ans_phase = None
+
         ans_run_ids = []
         ans_alphas = []
         ans_time_start = None
@@ -197,7 +212,8 @@ async def router_node(ctx: Context, node_input: Any = None):
             target_alpha=ans_alphas[0] if ans_alphas else None,
             target_alphas=ans_alphas if ans_alphas else None,
             time_start=ans_time_start,
-            time_end=ans_time_end
+            time_end=ans_time_end,
+            phase=ans_phase
         )
 
         
@@ -216,6 +232,7 @@ async def router_node(ctx: Context, node_input: Any = None):
     ctx.state["target_alphas"] = decision.target_alphas
     ctx.state["time_start"] = decision.time_start
     ctx.state["time_end"] = decision.time_end
+    ctx.state["phase"] = decision.phase
 
     print(f"SELECTED_TOOL: {decision.tool_name}",flush=True)
 
@@ -308,6 +325,7 @@ async def run_plot_pressure_distribution(ctx: Context, node_input: Any = None):
     target_alpha = ctx.state.get("target_alpha")
     target_alphas = ctx.state.get("target_alphas")
     output_filename = ctx.state.get("output_filename")
+    phase = ctx.state.get("phase") or "ascending"  # ascending is the default phase
     if not run_ids:
         res = "Error: run_ids list was not provided in the request."
     elif target_alpha is None and not target_alphas:
@@ -316,7 +334,7 @@ async def run_plot_pressure_distribution(ctx: Context, node_input: Any = None):
         if not output_filename:
             output_filename = "pressure_distribution.png"
         alphas = target_alphas if target_alphas else [target_alpha]
-        res = plot_pressure_distribution(run_ids, alphas, output_filename)
+        res = plot_pressure_distribution(run_ids, alphas, output_filename, phase=phase)
     ctx.output = res
     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
 
