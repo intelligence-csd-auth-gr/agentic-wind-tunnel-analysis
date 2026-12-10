@@ -79,6 +79,8 @@ EXAMPLE_QUERIES = {
     "Cp between times": "Plot the pressure distribution between 0.5s and 0.75s for runs 470 and 488.",
     "Cp at different AOAs": "Plot pressure distribution for Run 470 at AOA 12.0 deg and 15.0 deg.",
     "Cp, descending phase": "Plot pressure distribution for Run 470 at AOA 15.0 deg in the descending phase.",
+    "Cl vs Alpha": "Plot Cl vs Alpha for Run 470.",
+    "Cl vs Cm": "Plot Cl vs Cm for runs 470 and 473.",
 }
 
 @st.dialog("Example queries", width="large")

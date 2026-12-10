@@ -449,3 +449,134 @@ def plot_runs_comparison(run_ids: list[int], output_filename: str) -> str:
 
     fig.write_json("plot.json")
     return "Plot successfully generated using Plotly and saved as plot.json."
+
+
+XY_VARIABLES = {
+    # key used by the router: (CSV column, axis label)
+    "alpha": ("AOA (deg)", "AOA (deg)"),
+    "cl": ("Cl", "Cl (Lift coefficient)"),
+    "cd": ("Cdp", "Cd (Drag coefficient)"),
+    "cm": ("Cm", "Cm (Pitching moment coefficient)"),
+    "time": ("Time (sec)", "Time (sec)"),
+}
+
+
+def plot_xy(run_ids: list[int], x_var: str = "alpha", y_var: str = "cl", output_filename: str = "") -> str:
+    """Plots one variable against another in a single 2D graph (e.g. Cl vs Alpha, Cl vs Cm).
+
+    Each run is reduced to one pitching cycle (same logic as plot_runs_comparison) and drawn as an
+    up-sweep (solid) and a down-sweep (dashed) with direction arrows. If time is one of the two
+    variables, the whole run is drawn as a single line. Saves the figure to plot.json.
+    """
+    x_var = (x_var or "alpha").strip().lower()
+    y_var = (y_var or "cl").strip().lower()
+    for v in (x_var, y_var):
+        if v not in XY_VARIABLES:
+            return f"Error: unsupported variable '{v}'. Choose from: {', '.join(XY_VARIABLES)}."
+    if x_var == y_var:
+        return "Error: the X and Y variables must be different."
+
+    if isinstance(run_ids, (int, str)):
+        run_ids = [int(run_ids)]
+
+    if not os.path.exists(csv_path):
+        return f"Error: CSV data file not found at {csv_path}."
+    try:
+        df = pd.read_csv(csv_path)
+    except Exception as e:
+        return f"Error reading CSV file: {e}"
+
+    x_col, x_label = XY_VARIABLES[x_var]
+    y_col, y_label = XY_VARIABLES[y_var]
+    needed = {x_col, y_col, "AOA (deg)", "Time (sec)", "RunNo"}
+    missing = sorted(c for c in needed if c not in df.columns)
+    if missing:
+        return f"Error: missing columns in the CSV file: {missing}."
+    for c in needed:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+
+    fig = go.Figure()
+    colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
+    plotted = False
+
+    for idx, run_id in enumerate(run_ids):
+        run_df = (
+            df[df["RunNo"] == run_id]
+            .dropna(subset=[x_col, y_col, "AOA (deg)", "Time (sec)"])
+            .sort_values(by="Time (sec)")
+        )
+        if run_df.empty:
+            continue
+        color = colors[idx % len(colors)]
+
+        if "time" in (x_var, y_var):
+            # Time plots show the whole run as one line
+            segments = [("", run_df, "solid")]
+        else:
+            # Isolate one pitching cycle (local minima of AOA), then split at the maximum AOA
+            aoa_all = run_df["AOA (deg)"].values
+            minima_indices = []
+            window = 10
+            for i in range(len(aoa_all)):
+                start = max(0, i - window)
+                end = min(len(aoa_all), i + window + 1)
+                if aoa_all[i] == np.min(aoa_all[start:end]):
+                    if not minima_indices or (i - minima_indices[-1] > window):
+                        minima_indices.append(i)
+            if len(minima_indices) >= 2:
+                run_df = run_df.iloc[minima_indices[0]: minima_indices[1] + 1]
+
+            max_idx = int(np.argmax(run_df["AOA (deg)"].values))
+            segments = [
+                ("Up-sweep", run_df.iloc[: max_idx + 1], "solid"),
+                ("Down-sweep", run_df.iloc[max_idx:], "dash"),
+            ]
+
+        for seg_name, seg_df, dash in segments:
+            if seg_df.empty:
+                continue
+            xs = seg_df[x_col].values
+            ys = seg_df[y_col].values
+            name = f"Run {run_id} {seg_name}".strip()
+            hover = (
+                f"<b>{name}</b><br>"
+                f"{x_label}: %{{x:.4f}}<br>"
+                f"{y_label}: %{{y:.4f}}<extra></extra>"
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=xs, y=ys, mode="lines+markers", name=name, legendgroup=name,
+                    line=dict(color=color, width=2, dash=dash),
+                    marker=dict(size=5, color=color),
+                    hovertemplate=hover,
+                )
+            )
+            plotted = True
+
+            # Direction arrow in the middle of each sweep
+            if seg_name:
+                p_start, p_end = get_arrow_points(len(xs) // 2, xs, ys)
+                if p_start is not None:
+                    fig.add_annotation(
+                        x=p_end[0], y=p_end[1], ax=p_start[0], ay=p_start[1],
+                        xref="x", yref="y", axref="x", ayref="y",
+                        showarrow=True, arrowhead=2, arrowsize=1.5, arrowwidth=2, arrowcolor=color,
+                    )
+
+    if not plotted:
+        return f"No data found for the specified runs: {run_ids}."
+
+    fig.update_layout(
+        title=dict(text=f"<b>{y_label} vs {x_label}</b>", x=0.5, xanchor="center", font=dict(size=15)),
+        xaxis_title=x_label,
+        yaxis_title=y_label,
+        template="plotly_white",
+        hovermode="closest",
+        legend=dict(x=1.02, y=1, xanchor="left", yanchor="top"),
+        margin=dict(l=60, r=40, t=60, b=60),
+    )
+    fig.update_xaxes(showgrid=True, gridcolor="rgba(200,200,200,0.3)")
+    fig.update_yaxes(showgrid=True, gridcolor="rgba(200,200,200,0.3)")
+
+    fig.write_json("plot.json")
+    return f"Plot successfully generated using Plotly and saved as plot.json ({y_label} vs {x_label})."
