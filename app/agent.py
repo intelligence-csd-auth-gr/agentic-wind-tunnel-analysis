@@ -15,7 +15,7 @@ import re
 
 # Import aerodynamic tools
 from app.app_utils.data_tools import extract_run_data, get_run_metadata
-from app.app_utils.plot_tools import plot_time_trend, plot_runs_comparison
+from app.app_utils.plot_tools import plot_time_trend, plot_runs_comparison, plot_xy
 from app.app_utils.advanced_aero_tools import (
     plot_pressure_distribution,
     compare_integrated_vs_reported,
@@ -54,9 +54,12 @@ class AeroState(BaseModel):
     target_alphas: Optional[List[float]] = None
     time_start: Optional[float] = None
     time_end: Optional[float] = None
+    phase: Optional[str] = None
     output_filename: Optional[str] = None
     result: Optional[str] = None
     data_files: Optional[List[str]] = None
+    x_var: Optional[str] = None
+    y_var: Optional[str] = None
 
 
 # Define routing decision schema
@@ -71,6 +74,7 @@ class AeroRoutingDecision(BaseModel):
         "plot_center_of_pressure",
         "plot_aerodynamic_efficiency",
         "plot_pressure_time_window",
+        "plot_xy",
         "unknown"
     ] = Field(description="The name of the aerodynamic tool to run based on the user request.")
     run_id: Optional[int] = Field(default=None, description="The RunNo (single integer) extracted from the request if the tool expects a single run_id.")
@@ -79,9 +83,11 @@ class AeroRoutingDecision(BaseModel):
     target_alphas: Optional[List[float]] = Field(default=None, description="The list of target angles of attack (AOA or Alpha) in degrees, if applicable.")
     time_start: Optional[float] = Field(default=None, description="The start time in seconds for time window analysis, if applicable.")
     time_end: Optional[float] = Field(default=None, description="The end time in seconds for time window analysis, if applicable.")
+    phase: Optional[Literal["ascending", "descending", "both"]] = Field(default=None, description="The phase of the pitching cycle requested by the user (ascending, descending or both). None if the user did not specify it.")
     output_filename: Optional[str] = Field(default=None, description="The output file path to save the generated plot to, if applicable.")
     data_files: Optional[List[str]] = Field(default=None, description="The list of dataset filenames extracted from the request.")
-
+    x_var: Optional[Literal["alpha", "cl", "cd", "cm", "time"]] = Field(default=None, description="Variable on the X axis of a 2D plot.")
+    y_var: Optional[Literal["alpha", "cl", "cd", "cm", "time"]] = Field(default=None, description="Variable on the Y axis of a 2D plot.")
 
 def extract_text(node_input: Any) -> str:
     """Helper to extract text content from various types of inputs."""
@@ -130,7 +136,8 @@ async def router_node(ctx: Context, node_input: Any = None):
                 "extract_run_data": "Extract, get, show, summary, statistics, or view data for a run.",
                 "get_run_metadata": "Get header information, test conditions, or metadata about a run.",
                 "plot_time_trend": "Plot, show, visualize Cl/Cdp/Cm over time or time trend.",
-                "plot_runs_comparison": "Compare multiple runs (AOA vs Cl/Cdp/Cm).",
+                "plot_runs_comparison": "Compare multiple runs with all three coefficients (Cl, Cdp, Cm) vs AOA together.",
+                "plot_xy": "Plot one variable against another in a single 2D graph, e.g. Cl vs Alpha, Cl vs Cm, Cd vs Alpha, Cl vs time. Use it when the user names the two variables or asks for one coefficient only.",
                 "plot_pressure_distribution": "Plot pressure distribution (Cp vs x/c) for runs.",
                 "compare_integrated_vs_reported": "Compare integrated vs reported values.",
                 "plot_center_of_pressure": "Calculate, plot, or visualize the center of pressure.",
@@ -145,7 +152,34 @@ async def router_node(ctx: Context, node_input: Any = None):
         
         candidates = list(set(re.findall(r"[-+]?\d*\.\d+|\d+", prompt)))
         
-        questions = {"tool": tool_choice}
+        phase_choice = Choice(
+            instructions="Does the user ask for a specific phase of the pitching cycle (ascending/up-sweep/pitch-up or descending/down-sweep/pitch-down)?",
+            criteria={
+                "ascending": "The user asks for the ascending phase (ascending, up-sweep, upstroke, pitch-up, increasing angle of attack).",
+                "descending": "The user asks for the descending phase (descending, down-sweep, downstroke, pitch-down, decreasing angle of attack).",
+                "both": "The user asks for both the ascending and the descending phase.",
+                "not_specified": "The user does not mention any phase.",
+            }
+        )
+
+        var_criteria = {
+            "alpha": "Angle of attack (Alpha, AOA, deg).",
+            "cl": "Lift coefficient (Cl, CL).",
+            "cd": "Drag coefficient (Cd, CD, Cdp).",
+            "cm": "Pitching moment coefficient (Cm, CM).",
+            "time": "Time in seconds.",
+            "not_specified": "The axis is not mentioned.",
+        }
+        x_var_choice = Choice(
+            instructions="Which variable is on the X axis (horizontal) of the requested plot? In 'A vs B', B is the X axis. If the user says 'x-axis', use that.",
+            criteria=var_criteria,
+        )
+        y_var_choice = Choice(
+            instructions="Which variable is on the Y axis (vertical) of the requested plot? In 'A vs B', A is the Y axis. If the user says 'y-axis', use that.",
+            criteria=var_criteria,
+        )
+
+        questions = {"tool": tool_choice, "phase": phase_choice, "x_var": x_var_choice, "y_var": y_var_choice}
         
         # Create Yes/No Choice for each number
         for num in candidates:
@@ -166,9 +200,17 @@ async def router_node(ctx: Context, node_input: Any = None):
                 criteria={"yes": "Yes", "no": "No"}
             )
 
-        response = client.system_one(state=prompt, questions=questions)
-
+        response = client.system_one(state=prompt, questions=questions) 
         ans_tool = response.answers["tool"].choice
+        ans_phase = response.answers["phase"].choice
+        if ans_phase not in ("ascending", "descending", "both"):
+            ans_phase = None
+
+        valid_vars = ("alpha", "cl", "cd", "cm", "time")
+        ans_x_var = response.answers["x_var"].choice
+        ans_y_var = response.answers["y_var"].choice
+        ans_x_var = ans_x_var if ans_x_var in valid_vars else None
+        ans_y_var = ans_y_var if ans_y_var in valid_vars else None
         
         ans_run_ids = []
         ans_alphas = []
@@ -197,7 +239,10 @@ async def router_node(ctx: Context, node_input: Any = None):
             target_alpha=ans_alphas[0] if ans_alphas else None,
             target_alphas=ans_alphas if ans_alphas else None,
             time_start=ans_time_start,
-            time_end=ans_time_end
+            time_end=ans_time_end,
+            phase=ans_phase,
+            x_var=ans_x_var,
+            y_var=ans_y_var
         )
 
         
@@ -216,11 +261,14 @@ async def router_node(ctx: Context, node_input: Any = None):
     ctx.state["target_alphas"] = decision.target_alphas
     ctx.state["time_start"] = decision.time_start
     ctx.state["time_end"] = decision.time_end
+    ctx.state["phase"] = decision.phase
+    ctx.state["x_var"] = decision.x_var
+    ctx.state["y_var"] = decision.y_var
 
     print(f"SELECTED_TOOL: {decision.tool_name}",flush=True)
 
     # Align run_id and run_ids if necessary
-    if decision.tool_name in ("plot_runs_comparison", "plot_pressure_distribution", "plot_pressure_time_window"):
+    if decision.tool_name in ("plot_runs_comparison", "plot_pressure_distribution", "plot_pressure_time_window", "plot_xy"):
         if not ctx.state.get("run_ids") and ctx.state.get("run_id") is not None:
             ctx.state["run_ids"] = [ctx.state.get("run_id")]
         if not ctx.state.get("target_alphas") and ctx.state.get("target_alpha") is not None:
@@ -301,6 +349,19 @@ async def run_plot_runs_comparison(ctx: Context, node_input: Any = None):
     ctx.output = res
     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
 
+@node
+async def run_plot_xy(ctx: Context, node_input: Any = None):
+    run_ids = ctx.state.get("run_ids")
+    x_var = ctx.state.get("x_var") or "alpha"
+    y_var = ctx.state.get("y_var") or "cl"
+    output_filename = ctx.state.get("output_filename") or ""
+    if not run_ids:
+        res = "Error: run_ids list was not provided in the request."
+    else:
+        res = plot_xy(run_ids, x_var, y_var, output_filename)
+    ctx.output = res
+    yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
+
 
 @node
 async def run_plot_pressure_distribution(ctx: Context, node_input: Any = None):
@@ -308,6 +369,7 @@ async def run_plot_pressure_distribution(ctx: Context, node_input: Any = None):
     target_alpha = ctx.state.get("target_alpha")
     target_alphas = ctx.state.get("target_alphas")
     output_filename = ctx.state.get("output_filename")
+    phase = ctx.state.get("phase") or "ascending"  # ascending is the default phase
     if not run_ids:
         res = "Error: run_ids list was not provided in the request."
     elif target_alpha is None and not target_alphas:
@@ -316,7 +378,7 @@ async def run_plot_pressure_distribution(ctx: Context, node_input: Any = None):
         if not output_filename:
             output_filename = "pressure_distribution.png"
         alphas = target_alphas if target_alphas else [target_alpha]
-        res = plot_pressure_distribution(run_ids, alphas, output_filename)
+        res = plot_pressure_distribution(run_ids, alphas, output_filename, phase=phase)
     ctx.output = res
     yield Event(content=types.Content(role="model", parts=[types.Part.from_text(text=res)]))
 
@@ -436,6 +498,7 @@ root_agent = Workflow(
         Edge(from_node=router_node, to_node=run_plot_center_of_pressure, route="plot_center_of_pressure"),
         Edge(from_node=router_node, to_node=run_plot_aerodynamic_efficiency, route="plot_aerodynamic_efficiency"),
         Edge(from_node=router_node, to_node=run_plot_pressure_time_window, route="plot_pressure_time_window"),
+        Edge(from_node=router_node, to_node=run_plot_xy, route="plot_xy"),
     ]
 )
 

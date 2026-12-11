@@ -78,6 +78,9 @@ EXAMPLE_QUERIES = {
     "Aerodynamic efficiency": "Plot the aerodynamic efficiency for Run 470.",
     "Cp between times": "Plot the pressure distribution between 0.5s and 0.75s for runs 470 and 488.",
     "Cp at different AOAs": "Plot pressure distribution for Run 470 at AOA 12.0 deg and 15.0 deg.",
+    "Cp, descending phase": "Plot pressure distribution for Run 470 at AOA 15.0 deg in the descending phase.",
+    "Cl vs Alpha": "Plot Cl vs Alpha for Run 470.",
+    "Cl vs Cm": "Plot Cl vs Cm for runs 470 and 473.",
 }
 
 @st.dialog("Example queries", width="large")
@@ -91,6 +94,90 @@ def show_help():
                 st.session_state.pending_query = text
                 st.rerun()  # closes the window and refreshes the page
 
+# --- PLOT DISPLAY WITH AXIS RANGE CONTROLS ---
+AXIS_KEYS = ["ax_xmin", "ax_xmax", "ax_ymin", "ax_ymax"]
+INVERT_KEYS = ["ax_xinv", "ax_yinv"]
+
+def reset_axis_range():
+    for k in AXIS_KEYS:
+        st.session_state[k] = None
+    for k in INVERT_KEYS:
+        st.session_state[k] = False
+
+def _is_reversed(axis):
+    """True for axes drawn upside down (e.g. the Cp axis)."""
+    if axis.autorange == "reversed":
+        return True
+    r = axis.range
+    return bool(r) and r[0] is not None and r[1] is not None and r[0] > r[1]
+
+def apply_axis_range(fig, which, lo, hi, invert=False):
+    """Set an axis range (may extend beyond the data) and/or flip the axis direction.
+
+    'invert' flips the axis relative to the plot's default, so the Cp axis
+    (inverted by default) becomes normal when inverted.
+    """
+    has_range = lo is not None and hi is not None and lo < hi
+    if not has_range and not invert:
+        return
+
+    def _set(ax):
+        reversed_now = _is_reversed(ax)
+        if has_range:
+            reverse = reversed_now != invert
+            ax.update(autorange=False, range=[hi, lo] if reverse else [lo, hi])
+        else:  # only invert
+            if ax.range and ax.range[0] is not None and ax.range[1] is not None:
+                ax.update(autorange=False, range=[ax.range[1], ax.range[0]])
+            else:
+                ax.update(autorange=True if reversed_now else "reversed")
+
+    if which == "x":
+        fig.for_each_xaxis(_set)
+    else:
+        fig.for_each_yaxis(_set)
+
+def render_plot():
+    plot = st.session_state.get("last_plot")
+    if not plot:
+        return
+
+    # Static images (Matplotlib) cannot change their axes
+    if plot["type"] == "png":
+        if os.path.exists(plot["path"]):
+            st.image(plot["path"], caption="Generated plot", use_container_width=True)
+            st.caption("Axis settings are available for interactive (Plotly) plots only.")
+        return
+
+    fig = pio.from_json(plot["json"])
+
+    with st.expander("Axis settings", expanded=False):
+        st.caption(
+            "Range: fill both Min and Max. Values can go beyond the data to extend the axis. "
+            "Leave empty for automatic."
+        )
+        c1, c2, c3, c4 = st.columns(4)
+        xmin = c1.number_input("X min", value=None, step=0.1, format="%g", key="ax_xmin", placeholder="auto")
+        xmax = c2.number_input("X max", value=None, step=0.1, format="%g", key="ax_xmax", placeholder="auto")
+        ymin = c3.number_input("Y min", value=None, step=0.1, format="%g", key="ax_ymin", placeholder="auto")
+        ymax = c4.number_input("Y max", value=None, step=0.1, format="%g", key="ax_ymax", placeholder="auto")
+
+        st.caption("Direction: inverting flips the axis from the plot's default (the Cp axis is already inverted by default).")
+        i1, i2 = st.columns(2)
+        xinv = i1.checkbox("Invert X axis", key="ax_xinv")
+        yinv = i2.checkbox("Invert Y axis", key="ax_yinv")
+
+        st.button("Reset axis settings", on_click=reset_axis_range)
+
+        for name, lo, hi in (("X", xmin, xmax), ("Y", ymin, ymax)):
+            if (lo is None) != (hi is None):
+                st.warning(f"{name} axis: fill both Min and Max to apply the range.")
+            elif lo is not None and lo >= hi:
+                st.warning(f"{name} axis: Min must be smaller than Max.")
+
+    apply_axis_range(fig, "x", xmin, xmax, xinv)
+    apply_axis_range(fig, "y", ymin, ymax, yinv)
+    st.plotly_chart(fig, use_container_width=True)
 
 # --- SESSION STATE INITIALIZATION ---
 if "logged_in" not in st.session_state:
@@ -281,8 +368,8 @@ else:
         st.divider()
 
     st.subheader("Agent Output")
-    image = st.empty()
-    plot_container = st.empty()
+    plot_area = st.container()  # filled at the end of the script
+
 
     # Show the previous image
     plot_path = os.path.join(current_dir, "plot.png")
@@ -314,15 +401,13 @@ else:
             if "xc_locations.csv" in files:
                 final_files.append("xc_locations.csv")
 
-            # Delete the previous plot if it exists
+            # Clear the previous plot (files + session copy) and the axis range
+            st.session_state.last_plot = None
+            reset_axis_range()
             if os.path.exists(plot_path):
                 os.remove(plot_path)
-                image.empty()
-
             if os.path.exists(plotly_path):
                 os.remove(plotly_path)
-                image.empty()
-                plot_container.empty()
 
             # Delete the previous runs
             folders_to_delete = ["runs", "__pycache__"]
@@ -408,10 +493,10 @@ else:
                 else:
                     st.toast("Process completed successfully!")
                     if os.path.exists(plotly_path):
-                        fig = pio.read_json(plotly_path)
-                        plot_container.plotly_chart(fig, use_container_width=True)
+                        with open(plotly_path, encoding="utf-8") as fh:
+                            st.session_state.last_plot = {"type": "plotly", "json": fh.read()}
                     elif os.path.exists(plot_path):
-                        image.image(plot_path, caption="New Plot Generated!", use_container_width=True)
+                        st.session_state.last_plot = {"type": "png", "path": plot_path}
                     else:
                         if "Error:" in agent_output:
                             error_line = next(
@@ -431,3 +516,7 @@ else:
     # --- HISTORY (must stay at this indentation, at the very end) ---
     with history_box:
         render_history()
+
+    # --- PLOT (drawn on every rerun so the axis controls keep working) ---
+    with plot_area:
+        render_plot()
