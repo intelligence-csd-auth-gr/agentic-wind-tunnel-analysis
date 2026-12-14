@@ -102,13 +102,14 @@ AWTA integrates specialized physics and data-analysis tools exposed to the agent
 
 | Aerodynamic Capability | Description | Core Output |
 | :--- | :--- | :--- |
-| **Surface Pressure Distribution** (`plot_pressure_distribution`) | Analyzes chordwise pressure coefficient ($C_p$ vs. $x/c$) across upper and lower airfoil surfaces at specified angles of attack ($\alpha$). | Upper/lower $C_p$ curves, suction peak location, stagnation point. |
+| **Surface Pressure Distribution** (`plot_pressure_distribution`) | Supports an **ascending / descending** phase option (default: ascending, or both). The closest measured sample is searched across all pitching cycles of the run, and the legend shows the phase, the measured AOA and the sample time. A note appears below the plot if the closest sample is more than 0.5° from the requested AOA. | Upper/lower $C_p$ curves, suction peak location, stagnation point. |
 | **Force Integration Validation** (`compare_integrated_vs_reported`) | Numerically integrates discrete pressure tap measurements ($\oint C_p \, d(x/c)$) using the trapezoidal rule and compares against balance-reported $C_L$, $C_D$, and $C_M$. | Integrated vs. balance $C_L$, percentage discrepancy & validation metrics. |
 | **Flow Separation & Stall Detection** (`detect_flow_separation`) | Identifies trailing-edge pressure plateaus ($dC_p/dx \approx 0$) and suction collapse to pinpoint flow separation inception and stall angle. | Separation onset chord location ($x_{sep}/c$), stall status indicator. |
 | **Center of Pressure Trajectory** (`plot_center_of_pressure`) | Computes chordwise center of pressure ($x_{cp}/c = -C_{M,LE}/C_N$) as a function of angle of attack ($\alpha$). | $x_{cp}/c$ curve, aerodynamic center offset analysis. |
 | **Aerodynamic Efficiency & Drag Polars** (`plot_aerodynamic_efficiency`) | Evaluates lift-to-drag ratio ($L/D = C_L/C_D$) vs. $\alpha$ and classical drag polar ($C_L$ vs. $C_D$). | $(L/D)_{max}$, optimal angle of attack $\alpha_{opt}$, zero-lift drag estimate. |
 | **Pressure Coefficient Time Evolution** (`plot_pressure_time_window`) | Visualizes dynamic unsteady chordwise $C_p$ evolution across user-specified time windows with color-mapped time steps and multi-run subplots. | Time-resolved $C_p$ waterfall/evolution profiles, temporal suction dynamics. |
 | **Time-Series Trends & Multi-Run Comparisons** (`plot_time_trend`, `plot_runs_comparison`) | Analyzes dynamic test telemetry across time intervals and compares aerodynamic coefficients across multiple wind tunnel test runs. | Multi-run overlay polars, Reynolds/Mach number sensitivity plots. |
+| **Variable vs. Variable Plot** (`plot_xy`) | Plots any two variables against each other in a single graph (e.g. $C_L$ vs. $\alpha$, $C_L$ vs. $C_M$). Variables: `alpha`, `cl`, `cd`, `cm`, `time`. Shows one pitching cycle per run with up-sweep (solid) and down-sweep (dashed) and direction arrows. | Single X–Y figure, hysteresis loops. |
 
 ---
 
@@ -132,9 +133,10 @@ flowchart TD
         Tools --> T4[Center of Pressure Trajectory]
         Tools --> T5[Aerodynamic Efficiency & Drag Polars]
         Tools --> T6[Multi-Run Comparative Analysis]
+        Tools --> T7[Variable Plot X vs Y]
     end
 
-    T1 & T2 & T3 & T4 & T5 & T6 --> PlotEngine[Plotly Engine & Metrics Analyzer]
+    T1 & T2 & T3 & T4 & T5 & T6 & T7 --> PlotEngine[Plotly Engine & Metrics Analyzer]
     PlotEngine -->|Interactive JSON Plot + Physics Summary| UI
     UI -->|Render Visualizations & Summary| User
 
@@ -145,7 +147,7 @@ flowchart TD
 
 1. **Authentication**: Users log in or register through Supabase Auth, or continue as guests. Each browser session has its own Supabase client.
 2. **User Interaction**: Users select target wind tunnel run files and enter natural language instructions via the Streamlit interface, or pick an example from the Help window.
-3. **Intent Parsing & Parameter Extraction**: The Google ADK 2.0 agent parses the query, extracts target angles of attack, run numbers and time windows, and determines the optimal aerodynamic tool.
+3. **Intent Parsing & Parameter Extraction**: The router node uses a TypeSafe model to select the tool and extract run numbers, angles of attack, time windows, the **ascending/descending phase**, and the **X/Y variables** for plots.
 4. **Physics Computation & Visualization**: Specialized modules compute aerodynamic coefficients, perform numerical integration over pressure taps, and generate publication-quality figures.
 5. **Interactive Dashboard Feedback**: Figures, data previews, and physical interpretations are rendered live in Streamlit.
 6. **Logging & History**: The router prints a `SELECTED_TOOL: <tool_name>` line to stdout. The Streamlit app reads it from the agent subprocess output and stores it with the query in the `queries` table (logged-in users only). The same table feeds the History menu.

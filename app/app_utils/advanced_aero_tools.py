@@ -35,8 +35,15 @@ if xc_path is None:
     xc_path = "data/xc_locations.csv"
 
 
-def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], output_filename: str = "") -> str:
-    """Finds the row with AOA closest to each target_alpha for each run and plots Cp vs x/c geometry using Plotly.
+def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], output_filename: str = "", phase: str = "ascending") -> str:
+    """Plots Cp vs x/c for the row closest to each target_alpha, separately for the ascending / descending phase.
+
+    Every sample of a run is classified as ascending (AOA increasing in time) or descending (AOA
+    decreasing in time), across ALL pitching cycles of the run. For every target angle of attack the
+    closest measured sample of the requested phase is plotted. The measured AOA and the time of the
+    sample are shown in the legend and the hover text, together with the phase. Descending curves are
+    dashed. If the closest sample is further than AOA_TOLERANCE_DEG from the target, a note is added
+    below the plot.
 
     Inverts the Y-axis (standard aerodynamics convention), adds interactive hover tooltips,
     and saves the figure to plot.json.
@@ -45,6 +52,7 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
         run_ids: A list of RunNo integers to filter the data.
         target_alphas: A list of target angles of attack (AOA) in degrees.
         output_filename: The file path parameter (preserved for signature compatibility).
+        phase: "ascending" (default), "descending" or "both".
 
     Returns:
         A success message string.
@@ -59,6 +67,15 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
     if isinstance(run_ids, (int, str)):
         run_ids = [int(run_ids)]
 
+    # Phase selection (ascending is the default when nothing valid is given)
+    phase = (phase or "ascending").strip().lower()
+    if phase not in ("ascending", "descending", "both"):
+        phase = "ascending"
+    phases_to_plot = ["ascending", "descending"] if phase == "both" else [phase]
+    AOA_TOLERANCE_DEG = 0.5  # warn when the closest measured AOA is further than this from the target
+    phase_short = {"ascending": "asc.", "descending": "desc."}
+    phase_title = {"ascending": "Ascending", "descending": "Descending", "both": "Ascending & Descending"}
+
     try:
         df = pd.read_csv(csv_path)
         xc_df = pd.read_csv(xc_path)
@@ -69,13 +86,18 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
     if len(x) != 63:
         return f"Error: Geometry coordinates length is {len(x)}, expected 63."
 
-    # Ensure RunNo and AOA are treated numerically
+    # Ensure RunNo, AOA and time are treated numerically
     df["RunNo"] = pd.to_numeric(df["RunNo"], errors="coerce")
     df["AOA (deg)"] = pd.to_numeric(df["AOA (deg)"], errors="coerce")
+    if "Time (sec)" in df.columns:
+        df["Time (sec)"] = pd.to_numeric(df["Time (sec)"], errors="coerce")
 
     fig = go.Figure()
     plotted_curves = 0
+    color_idx = 0
     sep_count = 0
+    missing_phases = []
+    offset_notes = []
     cp_cols = [f"Cp_{i}" for i in range(1, 64)]
 
     # A collection of distinct premium colors
@@ -86,82 +108,123 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
     ]
 
     for run_id in run_ids:
-        df_run = df[df["RunNo"] == run_id]
+        df_run = df[df["RunNo"] == run_id].dropna(subset=["AOA (deg)"])
         if df_run.empty:
             continue
 
+        # Chronological order; classify every sample by the direction of the AOA change
+        # (central difference), so all pitching cycles of the run are searched
+        if "Time (sec)" in df_run.columns:
+            df_run = df_run.sort_values(by="Time (sec)")
+
+        aoa_trend = np.gradient(df_run["AOA (deg)"].values.astype(float))
+        sweeps = {
+            "ascending": df_run[aoa_trend > 0],
+            "descending": df_run[aoa_trend < 0],
+        }
+
         for target_alpha in target_alphas:
-            # Find row closest to target_alpha
-            closest_idx = (df_run["AOA (deg)"] - target_alpha).abs().idxmin()
-            row = df_run.loc[closest_idx]
-            actual_aoa = row["AOA (deg)"]
+            # One color per (run, alpha) pair; the descending curve of the pair is dashed
+            color = colors[color_idx % len(colors)]
+            plotted_for_pair = False
 
-            cp = row[cp_cols].values.astype(float)
-            color = colors[plotted_curves % len(colors)]
-            cl = row["Cl"]
-            cdp = row["Cdp"]
-            cm = row["Cm"]
-            label = f"Run {run_id} - AOA: {actual_aoa:.2f}° (C_L: {cl:.2f}, C_D: {cdp:.4f}, C_m: {cm:.4f})"
+            for phase_name in phases_to_plot:
+                sweep_df = sweeps[phase_name]
+                if len(sweep_df) < 2:
+                    note = f"Run {run_id} has no {phase_name} phase"
+                    if note not in missing_phases:
+                        missing_phases.append(note)
+                    continue
 
-            hovertemplate = (
-                f"<b>Run {run_id} - AOA: {actual_aoa:.2f}°</b><br>"
-                "x/c: %{x:.4f}<br>"
-                "Cp: %{y:.4f}<br>"
-                f"C<sub>L</sub>: {cl:.2f}<br>"
-                f"C<sub>D</sub>: {cdp:.4f}<br>"
-                f"C<sub>m</sub>: {cm:.4f}<extra></extra>"
-            )
+                # Find row closest to target_alpha within this phase
+                closest_idx = (sweep_df["AOA (deg)"] - target_alpha).abs().idxmin()
+                row = sweep_df.loc[closest_idx]
+                actual_aoa = row["AOA (deg)"]
+                t_val = row["Time (sec)"] if "Time (sec)" in row.index else np.nan
+                time_str = f", t={t_val:.3f}s" if pd.notna(t_val) else ""
 
-            fig.add_trace(
-                go.Scatter(
-                    x=x,
-                    y=cp,
-                    mode="lines+markers",
-                    name=label,
-                    line=dict(color=color, width=2),
-                    marker=dict(size=6, color=color),
-                    hovertemplate=hovertemplate,
+                if abs(actual_aoa - target_alpha) > AOA_TOLERANCE_DEG:
+                    offset_notes.append(
+                        f"Run {run_id} {phase_name}: closest measured AOA is {actual_aoa:.2f}° "
+                        f"(requested {target_alpha:.2f}°)"
+                    )
+
+                cp = row[cp_cols].values.astype(float)
+                cl = row["Cl"]
+                cdp = row["Cdp"]
+                cm = row["Cm"]
+                phase_label = phase_name.capitalize()
+                label = (
+                    f"Run {run_id} - {phase_label} - AOA: {actual_aoa:.2f}°{time_str} "
+                    f"(C_L: {cl:.2f}, C_D: {cdp:.4f}, C_m: {cm:.4f})"
                 )
-            )
 
-            # Isolate suction side data (upper surface: index 0 to 31)
-            x_suction = x[:32]
-            cp_suction = cp[:32]
-
-            # Detect flow separation
-            sep_point = detect_flow_separation(x_suction, cp_suction)
-            if sep_point is not None:
-                y_pos = 0.95 - 0.06 * (sep_count % 10)
-                fig.add_vline(
-                    x=sep_point,
-                    line_width=1.5,
-                    line_dash="dash",
-                    line_color=color,
-                    opacity=0.8,
+                hovertemplate = (
+                    f"<b>Run {run_id} - {phase_label} - AOA: {actual_aoa:.2f}°</b><br>"
+                    + (f"Time: {t_val:.3f} s<br>" if pd.notna(t_val) else "")
+                    + "x/c: %{x:.4f}<br>"
+                    "Cp: %{y:.4f}<br>"
+                    f"C<sub>L</sub>: {cl:.2f}<br>"
+                    f"C<sub>D</sub>: {cdp:.4f}<br>"
+                    f"C<sub>m</sub>: {cm:.4f}<extra></extra>"
                 )
-                fig.add_annotation(
-                    x=sep_point,
-                    y=y_pos,
-                    yref="paper",
-                    text=f"Sep (Run {run_id}, AOA {actual_aoa:.1f}°): x/c = {sep_point:.2f}",
-                    showarrow=False,
-                    xanchor="left",
-                    xshift=5,
-                    font=dict(color=color, size=10),
-                )
-                sep_count += 1
 
-            plotted_curves += 1
+                fig.add_trace(
+                    go.Scatter(
+                        x=x,
+                        y=cp,
+                        mode="lines+markers",
+                        name=label,
+                        line=dict(color=color, width=2, dash="dash" if phase_name == "descending" else "solid"),
+                        marker=dict(size=6, color=color),
+                        hovertemplate=hovertemplate,
+                    )
+                )
+
+                # Isolate suction side data (upper surface: index 0 to 31)
+                x_suction = x[:32]
+                cp_suction = cp[:32]
+
+                # Detect flow separation
+                sep_point = detect_flow_separation(x_suction, cp_suction)
+                if sep_point is not None:
+                    y_pos = 0.95 - 0.06 * (sep_count % 10)
+                    fig.add_vline(
+                        x=sep_point,
+                        line_width=1.5,
+                        line_dash="dash",
+                        line_color=color,
+                        opacity=0.8,
+                    )
+                    fig.add_annotation(
+                        x=sep_point,
+                        y=y_pos,
+                        yref="paper",
+                        text=f"Sep (Run {run_id}, {phase_short[phase_name]}, AOA {actual_aoa:.1f}°): x/c = {sep_point:.2f}",
+                        showarrow=False,
+                        xanchor="left",
+                        xshift=5,
+                        font=dict(color=color, size=10),
+                    )
+                    sep_count += 1
+
+                plotted_curves += 1
+                plotted_for_pair = True
+
+            if plotted_for_pair:
+                color_idx += 1
 
     if plotted_curves == 0:
+        if missing_phases:
+            return f"Error: No {phase} data available. " + "; ".join(missing_phases) + "."
         return f"Error: No data found for the specified runs: {run_ids}."
 
     if len(target_alphas) == 1:
-        title_text = f"<b>Pressure Distribution (Target AOA: {target_alphas[0]:.2f}°)</b>"
+        title_text = f"<b>Pressure Distribution (Target AOA: {target_alphas[0]:.2f}°, {phase_title[phase]})</b>"
     else:
         aoa_strs = [f"{a:.1f}°" for a in target_alphas]
         aoa_summary = ", ".join(aoa_strs[:4]) + ("..." if len(aoa_strs) > 4 else "")
-        title_text = f"<b>Pressure Distribution Comparison (Target AOAs: {aoa_summary})</b>"
+        title_text = f"<b>Pressure Distribution Comparison (Target AOAs: {aoa_summary}, {phase_title[phase]})</b>"
 
     fig.update_layout(
         title=dict(
@@ -196,11 +259,30 @@ def plot_pressure_distribution(run_ids: list[int], target_alphas: list[float], o
             borderwidth=1,
         ),
         hovermode="closest",
-        margin=dict(l=60, r=40, t=60, b=60),
+        margin=dict(l=60, r=40, t=60, b=60 + (18 * len(offset_notes) if offset_notes else 0)),
     )
 
+    if offset_notes:
+        fig.add_annotation(
+            xref="paper",
+            yref="paper",
+            x=0,
+            y=-0.14,
+            text="<br>".join(f"Note: {n}" for n in offset_notes),
+            showarrow=False,
+            xanchor="left",
+            yanchor="top",
+            align="left",
+            font=dict(size=10),
+        )
+
     fig.write_json("plot.json")
-    return "Plot successfully generated using Plotly and saved as plot.json."
+    message = f"Plot successfully generated using Plotly and saved as plot.json (phase: {phase})."
+    notes = missing_phases + offset_notes
+    if notes:
+        message += " Note: " + "; ".join(notes) + "."
+    return message
+
 
 
 def compare_integrated_vs_reported(run_id: int, output_filename: str) -> str:
