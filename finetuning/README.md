@@ -13,9 +13,10 @@ Everything needed to adapt **Qwen3.5-4B** to aerodynamics. Run all commands from
 | :--- | :--- |
 | 1. Collect NASA NTRS report texts (`harvest_ntrs.py`) | Ready |
 | 2. Clean, filter by OCR quality and remove duplicates (`clean_corpus.py`) | Ready |
-| 3. Count tokens and decide whether more sources are needed | To do |
-| 4. Build a domain evaluation and score the base model | To do |
-| 5. Pack the corpus and train on a GPU | To do |
+| 3. Hold out reports for evaluation (`split_corpus.py`) | Ready |
+| 4. Tokenize and pack the training data (`prepare_data.py`) | Ready |
+| 5. Build a domain evaluation and score the base model | Questions written; scoring to do |
+| 6. Train on a GPU | To do |
 
 ### 1. Collect the data
 
@@ -77,5 +78,35 @@ A report is then dropped, for the first reason that applies, if it:
 5. is the same text as a report already kept, apart from case, spacing and punctuation
 
 The thresholds were set by reading samples on both sides of them. They are constants at the top of `clean_corpus.py`.
+
+### 3. Hold out reports for evaluation
+
+```bash
+uv run python -m finetuning.pretraining.split_corpus
+```
+
+This picks 500 reports at random (seed 42) and keeps them out of training. Volumes and versions of one study share most of their text, so reports with the same first title words are held out together. It writes `clean/heldout.jsonl` and `clean/heldout_ids.json`; the corpus itself is not changed.
+
+### 4. Tokenize and pack the training data
+
+```bash
+uv run --group finetuning python -m finetuning.pretraining.prepare_data
+```
+
+This takes about a minute. The first run downloads the `Qwen/Qwen3.5-4B-Base` tokenizer from Hugging Face. It:
+
+1. leaves out the held-out reports, and stops if any held-out ID is missing from the corpus
+2. puts about 1% of the remaining reports, again in whole title groups, in a validation split for tracking the loss during training
+3. tokenizes each report and ends it with the end-of-text token
+4. joins the tokens of each split and cuts them into blocks of 2,048 tokens, dropping the last partial block
+
+The output goes to `finetuning/data/ntrs/tokens/`:
+
+- `train.bin`, `val.bin`: token IDs as unsigned 32-bit integers, one block after the other. Read them with `numpy.memmap(path, dtype="<u4").reshape(-1, 2048)`.
+- `prepare_params.json`: tokenizer name and commit, block size, seed, counts per split and the validation report IDs
+
+Current size: 8,284 training reports with 91.9M tokens (44,886 blocks), and 84 validation reports with 0.94M tokens (458 blocks).
+
+Blocks cross report boundaries, as usual for pre-training; the end-of-text token marks where one report ends. The training step should shuffle the blocks.
 
 Source: NASA STI Program, [NASA Technical Reports Server](https://ntrs.nasa.gov).
