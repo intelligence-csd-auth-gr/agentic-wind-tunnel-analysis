@@ -85,7 +85,11 @@ The thresholds were set by reading samples on both sides of them. They are const
 uv run python -m finetuning.pretraining.split_corpus
 ```
 
-This picks 500 reports at random (seed 42) and keeps them out of training. Volumes and versions of one study share most of their text, so reports with the same first title words are held out together. It writes `clean/heldout.jsonl` and `clean/heldout_ids.json`; the corpus itself is not changed.
+This takes about 2 minutes. It picks 500 reports at random (seed 42) and keeps them out of training. Volumes and versions of one study share most of their text, so reports with the same first title words are held out together.
+
+Related reports can also have different titles, such as a conference paper and its journal version, or a paper and the proceedings volume that contains it. So any training report that repeats at least 5% of a held-out report's text is excluded from training too. Repeats are found by comparing runs of 13 words. Runs that 3 or more training reports share, such as NASA's standard front matter, count as boilerplate. Excluding a report can turn such shared text into a copy, so the check repeats until it finds nothing new. Right now this excludes 100 training reports; before, 26 held-out reports had at least a fifth of their text in training.
+
+It writes `clean/heldout.jsonl` and `clean/heldout_ids.json`, which lists the held-out IDs and, under `overlap`, the excluded training reports with the share of each held-out report they repeat. The corpus itself is not changed.
 
 ### 4. Tokenize and pack the training data
 
@@ -95,7 +99,7 @@ uv run --group finetuning python -m finetuning.pretraining.prepare_data
 
 This takes about a minute. The first run downloads the `Qwen/Qwen3.5-4B-Base` tokenizer from Hugging Face. It:
 
-1. leaves out the held-out reports, and stops if any held-out ID is missing from the corpus
+1. leaves out the held-out reports and the training reports that repeat their text, and stops if any of these IDs is missing from the corpus
 2. puts about 1% of the remaining reports, again in whole title groups, in a validation split for tracking the loss during training
 3. tokenizes each report and ends it with the end-of-text token
 4. joins the tokens of each split and cuts them into blocks of 2,048 tokens, dropping the last partial block
@@ -105,7 +109,7 @@ The output goes to `finetuning/data/ntrs/tokens/`:
 - `train.bin`, `val.bin`: token IDs as unsigned 32-bit integers, one block after the other. Read them with `numpy.memmap(path, dtype="<u4").reshape(-1, 2048)`.
 - `prepare_params.json`: tokenizer name and commit, block size, seed, counts per split and the validation report IDs
 
-Current size: 8,284 training reports with 91.9M tokens (44,886 blocks), and 84 validation reports with 0.94M tokens (458 blocks).
+Current size: 8,185 training reports with 89.6M tokens (43,768 blocks), and 83 validation reports with 1.1M tokens (536 blocks).
 
 Blocks cross report boundaries, as usual for pre-training; the end-of-text token marks where one report ends. The training step should shuffle the blocks.
 

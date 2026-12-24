@@ -57,9 +57,66 @@ def test_split_corpus_writes_held_out_reports_and_ids(tmp_path: Path) -> None:
     rows = reports([f"Study {i}" for i in range(20)])
     clean_corpus.write_jsonl(clean_dir / clean_corpus.CORPUS_FILE, rows)
 
-    split_corpus.split_corpus(tmp_path, target=5, seed=0)
+    split_corpus.split_corpus(tmp_path, target=5, seed=0, min_overlap_share=0.05)
 
     held_out = harvest_ntrs.load_jsonl(clean_dir / split_corpus.HELD_OUT_FILE)
     record = json.loads((clean_dir / split_corpus.HELD_OUT_IDS_FILE).read_text())
     assert len(held_out) == record["held_out"] == 5
     assert sorted(row["id"] for row in held_out) == record["ids"]
+    assert record["overlap"]["excluded_ids"] == []
+
+
+def text(seed: int, words: int = 400) -> str:
+    """Build a text of distinct pseudo-random words, different for each seed."""
+    return " ".join(f"w{seed}x{i * 7919 % 100_003}" for i in range(words))
+
+
+def test_shingle_hashes_are_stable_and_sampled() -> None:
+    """The same text always gives the same sample of its shingles."""
+    sample = text(1)
+
+    hashes = split_corpus.shingle_hashes(sample)
+
+    assert hashes == split_corpus.shingle_hashes(sample.upper())
+    assert 0 < len(hashes) < 400 - split_corpus.SHINGLE_WORDS + 1
+    assert split_corpus.shingle_hashes("too short") == set()
+
+
+def test_find_overlaps_flags_training_report_that_copies_held_out_text() -> None:
+    """A training report holding half a held-out report is flagged."""
+    held = text(1)
+    copy = " ".join(held.split()[:200]) + " " + text(2, words=200)
+
+    overlaps = split_corpus.find_overlaps(
+        {"h": held}, [("copy", copy), ("other", text(3))], min_share=0.05
+    )
+
+    assert [(o.held_out_id, o.train_id) for o in overlaps] == [("h", "copy")]
+    assert 0.3 < overlaps[0].share < 0.7
+
+
+def test_find_overlaps_ignores_boilerplate_shared_by_many_reports() -> None:
+    """Text that many training reports share is not treated as a copy."""
+    boilerplate = text(9, words=100)
+    held = boilerplate + " " + text(1)
+    training = [(str(i), boilerplate + " " + text(10 + i)) for i in range(5)]
+
+    assert split_corpus.find_overlaps({"h": held}, training, min_share=0.05) == []
+
+
+def test_exclude_overlaps_repeats_after_exclusions() -> None:
+    """Text shared by three copies is boilerplate until one copy is excluded."""
+    shared = text(9, words=100)
+    held = shared + " " + text(1)
+    training = {
+        "copy": shared + " " + " ".join(text(1).split()[:300]),
+        "a": shared + " " + text(2),
+        "b": shared + " " + text(3),
+        "unrelated": text(4),
+    }
+
+    first = split_corpus.find_overlaps({"h": held}, training.items(), min_share=0.05)
+    overlaps = split_corpus.exclude_overlaps({"h": held}, training, min_share=0.05)
+
+    assert [o.train_id for o in first] == ["copy"]
+    assert {o.train_id for o in overlaps} == {"copy", "a", "b"}

@@ -30,15 +30,17 @@ def read_tokens(path: Path) -> list[int]:
 
 
 def write_corpus(
-    data_dir: Path, rows: list[dict[str, str]], held_out: list[str]
+    data_dir: Path,
+    rows: list[dict[str, str]],
+    held_out: list[str],
+    overlapping: tuple[str, ...] = (),
 ) -> None:
-    """Write a cleaned corpus and its held-out IDs under ``data_dir``."""
+    """Write a cleaned corpus and its split under ``data_dir``."""
     clean_dir = data_dir / clean_corpus.CLEAN_DIR
     clean_dir.mkdir()
     clean_corpus.write_jsonl(clean_dir / clean_corpus.CORPUS_FILE, rows)
-    (clean_dir / split_corpus.HELD_OUT_IDS_FILE).write_text(
-        json.dumps({"ids": held_out})
-    )
+    record = {"ids": held_out, "overlap": {"excluded_ids": list(overlapping)}}
+    (clean_dir / split_corpus.HELD_OUT_IDS_FILE).write_text(json.dumps(record))
 
 
 def test_block_writer_writes_only_full_blocks(tmp_path: Path) -> None:
@@ -129,6 +131,40 @@ def test_prepare_data_needs_the_split(tmp_path: Path) -> None:
     clean_corpus.write_jsonl(clean_dir / clean_corpus.CORPUS_FILE, [])
 
     with pytest.raises(FileNotFoundError, match="split_corpus"):
+        prepare_data.prepare_data(
+            tmp_path, fake_tokenizer(), block_size=3, val_fraction=0.5, seed=0
+        )
+
+
+def test_prepare_data_leaves_out_reports_that_repeat_held_out_text(
+    tmp_path: Path,
+) -> None:
+    """Training reports listed as overlapping are skipped like held-out ones."""
+    rows = [{"id": str(i), "title": f"Study {i}", "text": "ab"} for i in range(10)]
+    rows.append({"id": "h", "title": "Held out", "text": "ZZZ"})
+    rows.append({"id": "copy", "title": "Journal version", "text": "ZZY"})
+    write_corpus(tmp_path, rows, held_out=["h"], overlapping=("copy",))
+
+    prepare_data.prepare_data(
+        tmp_path, fake_tokenizer(), block_size=3, val_fraction=0.1, seed=0
+    )
+
+    out_dir = tmp_path / prepare_data.TOKENS_DIR
+    params = json.loads((out_dir / prepare_data.PARAMS_FILE).read_text())
+    tokens = read_tokens(out_dir / "train.bin") + read_tokens(out_dir / "val.bin")
+    assert ord("Z") not in tokens
+    assert params["overlapping_reports"] == 1
+    assert "copy" not in params["val_ids"]
+
+
+def test_prepare_data_rejects_split_without_overlap_check(tmp_path: Path) -> None:
+    """A split written before the overlap check existed must be redone."""
+    clean_dir = tmp_path / clean_corpus.CLEAN_DIR
+    clean_dir.mkdir()
+    clean_corpus.write_jsonl(clean_dir / clean_corpus.CORPUS_FILE, [])
+    (clean_dir / split_corpus.HELD_OUT_IDS_FILE).write_text(json.dumps({"ids": []}))
+
+    with pytest.raises(ValueError, match="rerun split_corpus"):
         prepare_data.prepare_data(
             tmp_path, fake_tokenizer(), block_size=3, val_fraction=0.5, seed=0
         )

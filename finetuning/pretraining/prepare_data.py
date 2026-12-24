@@ -1,8 +1,9 @@
 """Tokenize the cleaned corpus and pack it into fixed-length training blocks.
 
-Held-out evaluation reports are left out. About 1% of the remaining reports,
-chosen in whole title groups, become a validation split for tracking the loss
-during training. Each report ends with the end-of-text token, and the token
+Held-out evaluation reports are left out, and so are the training reports
+that repeat their text, as listed by ``split_corpus``. About 1% of the
+remaining reports, chosen in whole title groups, become a validation split for
+tracking the loss during training. Each report ends with the end-of-text token, and the token
 stream of each split is cut into blocks of ``block_size`` tokens; the last
 partial block is dropped.
 
@@ -120,22 +121,27 @@ def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
             yield json.loads(line)
 
 
-def load_held_out_ids(clean_dir: Path) -> set[str]:
-    """Read the IDs of the reports held out for evaluation.
+def load_excluded_ids(clean_dir: Path) -> tuple[set[str], set[str]]:
+    """Read the IDs of the reports that training must not see.
 
     Args:
         clean_dir: Directory holding the cleaned corpus and the split.
 
     Returns:
-        The held-out report IDs.
+        The held-out report IDs, and the IDs of training reports that repeat
+        held-out text.
 
     Raises:
         FileNotFoundError: If the corpus has not been split yet.
+        ValueError: If the split predates the overlap check.
     """
     path = clean_dir / HELD_OUT_IDS_FILE
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing; run split_corpus first")
-    return set(json.loads(path.read_text())["ids"])
+    record = json.loads(path.read_text())
+    if "overlap" not in record:
+        raise ValueError(f"{path} has no overlap check; rerun split_corpus")
+    return set(record["ids"]), set(record["overlap"]["excluded_ids"])
 
 
 def assign_splits(
@@ -306,24 +312,25 @@ def prepare_data(
 
     Raises:
         FileNotFoundError: If the corpus has not been cleaned or split yet.
-        ValueError: If a held-out ID is not in the corpus, which means the
+        ValueError: If an excluded ID is not in the corpus, which means the
             split does not belong to this corpus.
     """
     clean_dir = data_dir / CLEAN_DIR
     corpus_path = clean_dir / CORPUS_FILE
     if not corpus_path.exists():
         raise FileNotFoundError(f"{corpus_path} is missing; run clean_corpus first")
-    held_out = load_held_out_ids(clean_dir)
+    held_out, overlapping = load_excluded_ids(clean_dir)
+    excluded = held_out | overlapping
 
     corpus_ids: set[str] = set()
     trainable: list[dict[str, str]] = []
     for row in iter_jsonl(corpus_path):
         corpus_ids.add(row["id"])
-        if row["id"] not in held_out:
+        if row["id"] not in excluded:
             trainable.append({"id": row["id"], "title": row["title"]})
-    missing = held_out - corpus_ids
+    missing = excluded - corpus_ids
     if missing:
-        raise ValueError(f"{len(missing)} held-out IDs are not in the corpus")
+        raise ValueError(f"{len(missing)} excluded IDs are not in the corpus")
     splits = assign_splits(trainable, val_fraction, seed)
 
     out_dir = data_dir / TOKENS_DIR
@@ -344,6 +351,7 @@ def prepare_data(
         "val_fraction": val_fraction,
         "seed": seed,
         "held_out_reports": len(held_out),
+        "overlapping_reports": len(overlapping),
         "splits": counts,
         "val_ids": sorted(id_ for id_, split in splits.items() if split == "val"),
     }
@@ -353,7 +361,10 @@ def prepare_data(
             f"{name}: {count['reports']:,} reports, {count['tokens']:,} tokens, "
             f"{count['blocks']:,} blocks of {block_size}"
         )
-    print(f"left out {len(held_out):,} held-out reports")
+    print(
+        f"left out {len(held_out):,} held-out reports and {len(overlapping):,} "
+        "training reports that repeat their text"
+    )
 
 
 def main() -> None:
