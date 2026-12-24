@@ -185,6 +185,7 @@ aero-assistant/
 ├── data/
 │   ├── merged_data_L303.csv   # Wind tunnel experimental test matrix
 │   └── xc_locations.csv       # Airfoil pressure tap coordinates (x/c)
+├── finetuning/                # Local LLM fine-tuning (see finetuning/README.md)
 ├── Dockerfile                 # Container definition for containerized deployment
 ├── pyproject.toml             # Project configuration and dependencies
 └── uv.lock                    # Dependency lockfile

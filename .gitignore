@@ -210,3 +210,6 @@ runs/
 
 # Streamlit secrets
 .streamlit/secrets.toml
+
+# Fine-tuning data
+finetuning/data/
